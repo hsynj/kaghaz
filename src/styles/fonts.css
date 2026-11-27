@@ -1,0 +1,61 @@
+/* ============================================================================
+ * Kaghaz Typography & Dual-Script Font Stacks (Latin + Persian/Arabic)
+ * ============================================================================ */
+
+/* Latin & common punctuation slice -> Inter */
+@font-face {
+  font-family: "Kaghaz Harmonized";
+  src: local("Inter Regular"), local("Inter");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0100-024F, U+2010-2027, U+2030-206F;
+}
+
+@font-face {
+  font-family: "Kaghaz Harmonized";
+  src: local("Inter Bold"), local("Inter-Bold");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0100-024F, U+2010-2027, U+2030-206F;
+}
+
+/* Persian / Arabic + ZWNJ (U+200C) / ZWJ (U+200D) slice -> Vazirmatn / Tahoma */
+@font-face {
+  font-family: "Kaghaz Harmonized";
+  src: local("Vazirmatn Regular"), local("Vazirmatn"), local("Tahoma");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0600-06FF,
+    U+0750-077F,
+    U+08A0-08FF,
+    U+FB50-FDFF,
+    U+FE70-FEFF,
+    U+200C-200D;
+}
+
+@font-face {
+  font-family: "Kaghaz Harmonized";
+  src: local("Vazirmatn Bold"), local("Vazirmatn-Bold"), local("Tahoma Bold"), local("Tahoma");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0600-06FF,
+    U+0750-077F,
+    U+08A0-08FF,
+    U+FB50-FDFF,
+    U+FE70-FEFF,
+    U+200C-200D;
+}
+
+:root {
+  --font-kaghaz-sans: "Inter", "Vazirmatn", "Tahoma", system-ui, -apple-system, sans-serif;
+  --font-kaghaz-harmonized: "Kaghaz Harmonized", "Inter", "Vazirmatn", "Tahoma", system-ui, sans-serif;
+  --font-kaghaz-persian: "Vazirmatn", "Tahoma", "Inter", system-ui, sans-serif;
+  --font-kaghaz-serif: "Liberation Serif", "Vazirmatn", "Tahoma", Georgia, serif;
+  --font-kaghaz-mono: ui-monospace, "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
+}

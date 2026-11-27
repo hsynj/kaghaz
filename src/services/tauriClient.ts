@@ -1,0 +1,221 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { createDefaultDocument, DEFAULT_FILE_NAME } from "../store/documentStore";
+import type { PageSizePreset, TextDirection } from "../types/ast";
+import {
+  DOCX_LOAD_PROGRESS_EVENT,
+  type AppErrorCode,
+  type AppErrorPayload,
+  type DocumentSession,
+  type LoadProgressPayload,
+  type SaveDocumentRequest,
+  type SaveDocumentResponse,
+} from "../types/ipc";
+
+const DOCX_DIALOG_FILTERS = [
+  {
+    name: "Word Document",
+    extensions: ["docx"],
+  },
+];
+
+const VALID_ERROR_CODES: ReadonlySet<AppErrorCode> = new Set([
+  "IO_ERROR",
+  "INVALID_ZIP",
+  "MISSING_PART",
+  "MALFORMED_OOXML",
+  "UNSUPPORTED_SCHEMA",
+  "VALIDATION_ERROR",
+  "INTERNAL_ERROR",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isAppErrorCode(value: unknown): value is AppErrorCode {
+  return typeof value === "string" && VALID_ERROR_CODES.has(value as AppErrorCode);
+}
+
+/** Returns `true` when running inside the Tauri v2 webview runtime. */
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** Converts an arbitrary Tauri IPC rejection or JS exception into a structured `AppErrorPayload`. */
+export function normalizeAppError(error: unknown): AppErrorPayload {
+  if (isRecord(error) && isAppErrorCode(error.code) && typeof error.message === "string") {
+    return {
+      code: error.code,
+      message: error.message,
+      details: typeof error.details === "string" ? error.details : undefined,
+    };
+  }
+
+  if (typeof error === "string") {
+    try {
+      const parsed: unknown = JSON.parse(error);
+      if (isRecord(parsed) && isAppErrorCode(parsed.code) && typeof parsed.message === "string") {
+        return {
+          code: parsed.code,
+          message: parsed.message,
+          details: typeof parsed.details === "string" ? parsed.details : undefined,
+        };
+      }
+    } catch {
+      // Fall through to plain message payload.
+    }
+    return {
+      code: "INTERNAL_ERROR",
+      message: error,
+    };
+  }
+
+  if (error instanceof Error) {
+    return {
+      code: "INTERNAL_ERROR",
+      message: error.message,
+    };
+  }
+
+  return {
+    code: "INTERNAL_ERROR",
+    message: "An unexpected error occurred during document operation.",
+  };
+}
+
+/** Opens the native OS `.docx` file picker dialog. */
+export async function pickOpenDocxPath(defaultPath?: string | null): Promise<string | null> {
+  const selected = await open({
+    title: "Open Word Document",
+    multiple: false,
+    directory: false,
+    filters: DOCX_DIALOG_FILTERS,
+    defaultPath: defaultPath ?? undefined,
+  });
+
+  if (typeof selected === "string" && selected.length > 0) {
+    return selected;
+  }
+  return null;
+}
+
+/** Opens the native OS `.docx` Save As dialog. */
+export async function pickSaveDocxPath(suggestedPathOrName?: string | null): Promise<string | null> {
+  const selected = await save({
+    title: "Save Word Document",
+    filters: DOCX_DIALOG_FILTERS,
+    defaultPath: suggestedPathOrName ?? DEFAULT_UNTITLED_FALLBACK,
+  });
+
+  if (typeof selected === "string" && selected.length > 0) {
+    return selected;
+  }
+  return null;
+}
+
+const DEFAULT_UNTITLED_FALLBACK = DEFAULT_FILE_NAME;
+
+/** Creates a new blank document session via Rust IPC (with browser preview fallback). */
+export async function newDocument(
+  preset?: PageSizePreset,
+  defaultDirection?: TextDirection,
+): Promise<DocumentSession> {
+  if (!isTauriRuntime()) {
+    return {
+      filePath: null,
+      fileName: DEFAULT_FILE_NAME,
+      document: createDefaultDocument(preset ?? "a4", defaultDirection ?? "auto"),
+    };
+  }
+
+  return invoke<DocumentSession>("new_document", {
+    preset: preset ?? null,
+    defaultDirection: defaultDirection ?? null,
+  });
+}
+
+/** Subscribes to Rust `docx:load-progress` events emitted during `.docx` opening. */
+export async function subscribeLoadProgress(
+  onProgress: (payload: LoadProgressPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<LoadProgressPayload>(DOCX_LOAD_PROGRESS_EVENT, (event) => {
+    onProgress(event.payload);
+  });
+}
+
+export interface OpenDocxOptions {
+  onFileSelected?: (fileName: string, filePath: string) => void;
+}
+
+/**
+ * Opens and parses a `.docx` file via Tauri IPC.
+ * If `path` is omitted (`undefined`), displays the native Open dialog first and returns `null` if cancelled.
+ */
+export async function openDocx(
+  path?: string | null,
+  options?: OpenDocxOptions,
+): Promise<DocumentSession | null> {
+  if (!isTauriRuntime()) {
+    throw {
+      code: "INTERNAL_ERROR",
+      message: "Desktop Tauri runtime is required to open .docx files from disk.",
+    } satisfies AppErrorPayload;
+  }
+
+  let targetPath = path ?? null;
+  if (path === undefined) {
+    const picked = await pickOpenDocxPath();
+    if (!picked) {
+      return null;
+    }
+    targetPath = picked;
+  }
+
+  if (targetPath) {
+    const selectedName = targetPath.split(/[\\/]/).pop() || DEFAULT_FILE_NAME;
+    options?.onFileSelected?.(selectedName, targetPath);
+  }
+
+  return invoke<DocumentSession | null>("open_docx", { path: targetPath });
+}
+
+/**
+ * Validates and atomically saves a `KaghazDocument` to `.docx` via Tauri IPC.
+ * If `request.filePath` is `null`, displays the native Save As dialog first and returns `{ saved: false, ... }` if cancelled.
+ */
+export async function saveDocx(
+  request: SaveDocumentRequest,
+  suggestedName?: string | null,
+): Promise<SaveDocumentResponse> {
+  if (!isTauriRuntime()) {
+    throw {
+      code: "INTERNAL_ERROR",
+      message: "Desktop Tauri runtime is required to save .docx files to disk.",
+    } satisfies AppErrorPayload;
+  }
+
+  let targetPath = request.filePath;
+  if (!targetPath) {
+    const picked = await pickSaveDocxPath(suggestedName ?? DEFAULT_FILE_NAME);
+    if (!picked) {
+      return {
+        saved: false,
+        filePath: null,
+        fileName: null,
+      };
+    }
+    targetPath = picked;
+  }
+
+  return invoke<SaveDocumentResponse>("save_docx", {
+    request: {
+      filePath: targetPath,
+      document: request.document,
+    },
+  });
+}

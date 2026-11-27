@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@import "./fonts.css";
+@import "./sheet.css";
+
+/* ============================================================================
+ * Kaghaz Desktop Shell Tokens & Global Surface Polish
+ * ============================================================================ */
+
+:root {
+  --kaghaz-surface-chrome: #f8fafc;
+  --kaghaz-surface-toolbar: #ffffff;
+  --kaghaz-surface-desk: #e2e8f0;
+  --kaghaz-border-subtle: #cbd5e1;
+  --kaghaz-border-muted: #e2e8f0;
+  --kaghaz-text-primary: #0f172a;
+  --kaghaz-text-secondary: #475569;
+  --kaghaz-text-muted: #64748b;
+  --kaghaz-accent: #2563eb;
+  --kaghaz-accent-soft: #dbeafe;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-kaghaz-sans);
+  color: var(--kaghaz-text-primary);
+  background-color: var(--kaghaz-surface-desk);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis: weight style;
+  overflow: hidden;
+}
+
+/* Text Selection Polish */
+::selection {
+  background-color: var(--kaghaz-accent-soft);
+  color: var(--kaghaz-text-primary);
+}
+
+/* Clean Desktop Scrollbar Styling */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.55);
+}

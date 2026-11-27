@@ -1,0 +1,479 @@
+/* ============================================================================
+ * Kaghaz Paginated A4/Letter Sheet Geometry, BiDi Layout & Print Rules
+ * ============================================================================ */
+
+.kaghaz-desk {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  background-color: #e2e8f0;
+  padding: 28px 24px 56px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  box-sizing: border-box;
+}
+
+/* Reserves exact zoomed layout footprint so scrollbars remain accurate from 50%-200% */
+.kaghaz-page-scale-frame {
+  position: relative;
+  flex-shrink: 0;
+  width: calc(var(--page-width) * var(--zoom-scale, 1));
+  min-height: calc(var(--page-min-height) * var(--zoom-scale, 1));
+}
+
+.kaghaz-page-sheet {
+  --page-width: 793.7333px;
+  --page-min-height: 1122.5333px;
+  --margin-top: 96px;
+  --margin-right: 96px;
+  --margin-bottom: 96px;
+  --margin-left: 96px;
+  --zoom-scale: 1;
+  --content-height: 930.5333px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--page-width);
+  min-height: var(--page-min-height);
+  padding: 0 var(--margin-right) 0 var(--margin-left);
+  box-sizing: border-box;
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transform: scale(var(--zoom-scale));
+  transform-origin: top left;
+  font-family: var(--font-kaghaz-sans);
+  font-size: 11pt;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  cursor: text;
+}
+
+.kaghaz-page-sheet[data-heavy-doc="true"] {
+  box-shadow: none;
+}
+
+[dir="rtl"] .kaghaz-page-sheet-rtl-origin {
+  transform-origin: top right;
+}
+
+.kaghaz-sheet-content {
+  position: relative;
+  z-index: 10;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: var(--content-height);
+  outline: none;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  cursor: text;
+}
+
+.kaghaz-editor-content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: var(--content-height);
+  cursor: text;
+}
+
+.kaghaz-sheet-content .ProseMirror,
+.kaghaz-sheet-content .tiptap {
+  position: relative;
+  z-index: 10;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: var(--content-height);
+  height: 100%;
+  outline: none;
+  cursor: text;
+  font-synthesis: weight style;
+}
+
+.kaghaz-sheet-content .ProseMirror strong,
+.kaghaz-sheet-content .ProseMirror b {
+  font-weight: 700;
+}
+
+.kaghaz-sheet-content .ProseMirror em,
+.kaghaz-sheet-content .ProseMirror i {
+  font-style: italic;
+}
+
+.kaghaz-sheet-content .ProseMirror u {
+  text-decoration: underline;
+}
+
+.kaghaz-sheet-content .ProseMirror s {
+  text-decoration: line-through;
+}
+
+.kaghaz-sheet-content .ProseMirror h1 {
+  font-size: 20pt;
+  font-weight: 700;
+}
+
+.kaghaz-sheet-content .ProseMirror h2 {
+  font-size: 16pt;
+  font-weight: 700;
+}
+
+.kaghaz-sheet-content .ProseMirror h3 {
+  font-size: 13.5pt;
+  font-weight: 600;
+}
+
+/* Subtle printable-margin corner crop marks (non-intrusive desktop paper cue) */
+.kaghaz-margin-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.45;
+}
+
+.kaghaz-margin-corner--tl {
+  top: calc(var(--margin-top) - 10px);
+  left: calc(var(--margin-left) - 10px);
+  border-right: 1px solid #94a3b8;
+  border-bottom: 1px solid #94a3b8;
+}
+
+.kaghaz-margin-corner--tr {
+  top: calc(var(--margin-top) - 10px);
+  right: calc(var(--margin-right) - 10px);
+  border-left: 1px solid #94a3b8;
+  border-bottom: 1px solid #94a3b8;
+}
+
+.kaghaz-margin-corner--bl {
+  bottom: calc(var(--margin-bottom) - 10px);
+  left: calc(var(--margin-left) - 10px);
+  border-right: 1px solid #94a3b8;
+  border-top: 1px solid #94a3b8;
+}
+
+.kaghaz-margin-corner--br {
+  bottom: calc(var(--margin-bottom) - 10px);
+  right: calc(var(--margin-right) - 10px);
+  border-left: 1px solid #94a3b8;
+  border-top: 1px solid #94a3b8;
+}
+
+/* ============================================================================
+ * Per-Page Header / Footer Zones & Block-Aware Pagination Spacer Widgets
+ * ============================================================================ */
+
+.kaghaz-page-header-zone,
+.kaghaz-page-footer-zone {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-inline: var(--margin-left) var(--margin-right);
+  font-family: var(--font-kaghaz-sans);
+  font-size: 9pt;
+  line-height: 1.3;
+  color: #64748b;
+  pointer-events: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.kaghaz-page-header-zone--first,
+.kaghaz-page-footer-zone--last {
+  margin-inline: calc(-1 * var(--margin-left)) calc(-1 * var(--margin-right));
+}
+
+.kaghaz-page-header-zone--first {
+  align-items: flex-end;
+  padding-bottom: 14px;
+}
+
+.kaghaz-page-footer-zone--last {
+  align-items: flex-start;
+  padding-top: 14px;
+}
+
+.kaghaz-hf-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.kaghaz-hf-page-number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.kaghaz-page-break-spacer {
+  display: block;
+  contain: strict;
+  overflow: hidden;
+  margin-inline: calc(-1 * var(--margin-left)) calc(-1 * var(--margin-right));
+  pointer-events: none;
+  user-select: none;
+}
+
+.kaghaz-page-break-filler {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+
+.kaghaz-page-footer-zone--break,
+.kaghaz-page-header-zone--break {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.kaghaz-page-footer-zone--break {
+  padding-top: 14px;
+}
+
+.kaghaz-page-header-zone--break {
+  padding-top: calc(var(--margin-top) - 30px);
+}
+
+.kaghaz-page-footer-zone--break .kaghaz-hf-text,
+.kaghaz-page-header-zone--break .kaghaz-hf-text {
+  display: inline-block;
+  max-width: calc(100% - 48px);
+  vertical-align: top;
+}
+
+.kaghaz-page-footer-zone--break .kaghaz-hf-page-number {
+  position: absolute;
+  inset-inline-end: var(--margin-right);
+  top: 14px;
+}
+
+.kaghaz-page-desk-gap {
+  display: block;
+  width: 100%;
+  background-color: #e2e8f0;
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  pointer-events: none;
+}
+
+/* ----------------------------------------------------------------------------
+ * Logical Bidirectional (RTL / LTR) Editor Content Rules
+ * ---------------------------------------------------------------------------- */
+
+.kaghaz-sheet-content [dir="rtl"] {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.kaghaz-sheet-content [dir="ltr"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.kaghaz-sheet-content [dir="auto"] {
+  unicode-bidi: plaintext;
+}
+
+.kaghaz-sheet-content p,
+.kaghaz-sheet-content h1,
+.kaghaz-sheet-content h2,
+.kaghaz-sheet-content h3,
+.kaghaz-sheet-content h4,
+.kaghaz-sheet-content h5,
+.kaghaz-sheet-content h6 {
+  margin-block-start: 0;
+  margin-block-end: 8pt;
+}
+
+.kaghaz-sheet-content ul,
+.kaghaz-sheet-content ol {
+  margin-block: 4pt 8pt;
+  padding-inline-start: 24px;
+  padding-inline-end: 0;
+}
+
+.kaghaz-sheet-content ul {
+  list-style-type: disc;
+}
+
+.kaghaz-sheet-content ol {
+  list-style-type: decimal;
+}
+
+.kaghaz-sheet-content ol[data-number-format="persian"] {
+  list-style-type: persian;
+}
+
+.kaghaz-sheet-content ol[data-number-format="lowerLetter"] {
+  list-style-type: lower-alpha;
+}
+
+.kaghaz-sheet-content ol[data-number-format="upperLetter"] {
+  list-style-type: upper-alpha;
+}
+
+.kaghaz-sheet-content ol[data-number-format="lowerRoman"] {
+  list-style-type: lower-roman;
+}
+
+.kaghaz-sheet-content ol[data-number-format="upperRoman"] {
+  list-style-type: upper-roman;
+}
+
+.kaghaz-sheet-content .ProseMirror table,
+.kaghaz-sheet-content table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  margin-block: 8pt;
+  table-layout: fixed;
+  overflow: hidden;
+}
+
+.kaghaz-sheet-content table[dir="rtl"],
+.kaghaz-sheet-content table[data-bidi-visual="true"] {
+  direction: rtl;
+}
+
+.kaghaz-sheet-content .ProseMirror th,
+.kaghaz-sheet-content .ProseMirror td,
+.kaghaz-sheet-content th,
+.kaghaz-sheet-content td {
+  border-top: 0;
+  border-inline-start: 0;
+  border-inline-end: 1px solid #94a3b8;
+  border-bottom: 1px solid #94a3b8;
+  padding: 6px 8px;
+  min-width: 48px;
+  min-height: 28px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+  background-clip: padding-box;
+}
+
+.kaghaz-sheet-content .ProseMirror tr:first-child > th,
+.kaghaz-sheet-content .ProseMirror tr:first-child > td,
+.kaghaz-sheet-content tr:first-child > th,
+.kaghaz-sheet-content tr:first-child > td {
+  border-top: 1px solid #94a3b8;
+}
+
+.kaghaz-sheet-content .ProseMirror tr > th:first-child,
+.kaghaz-sheet-content .ProseMirror tr > td:first-child,
+.kaghaz-sheet-content tr > th:first-child,
+.kaghaz-sheet-content tr > td:first-child {
+  border-inline-start: 1px solid #94a3b8;
+}
+
+.kaghaz-sheet-content .ProseMirror th,
+.kaghaz-sheet-content th {
+  background-color: #f8fafc;
+  font-weight: 600;
+  text-align: start;
+}
+
+.kaghaz-sheet-content .ProseMirror td > p,
+.kaghaz-sheet-content .ProseMirror th > p {
+  margin-block: 0;
+}
+
+.kaghaz-sheet-content .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(37, 99, 235, 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.kaghaz-sheet-content a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kaghaz-sheet-content .ProseMirror img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  border-radius: 2px;
+}
+
+.kaghaz-sheet-content .ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------------------
+ * Print Media Rules (@page & Chrome Stripping)
+ * ---------------------------------------------------------------------------- */
+
+@page {
+  margin: 0;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .kaghaz-no-print,
+  .kaghaz-margin-corner {
+    display: none !important;
+  }
+
+  .kaghaz-page-break-filler,
+  .kaghaz-page-desk-gap {
+    display: none !important;
+  }
+
+  .kaghaz-page-break-spacer {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .kaghaz-desk {
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .kaghaz-page-scale-frame {
+    width: var(--page-width) !important;
+    min-height: var(--page-min-height) !important;
+    margin: 0 !important;
+  }
+
+  .kaghaz-page-sheet {
+    transform: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    width: var(--page-width) !important;
+    min-height: var(--page-min-height) !important;
+  }
+}
