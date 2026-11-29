@@ -1,10 +1,17 @@
-import { useMemo, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { twipsToPx } from "../bridge/units";
 import { createDefaultPageSetup, useDocumentStore } from "../store/documentStore";
 import type { PageSetup } from "../types/ast";
 import {
   formatPageNumber,
-  PAGE_DESK_GAP_PX,
   resolveEffectivePageNumberFormat,
   resolveHeaderFooterDir,
 } from "./extensions/Pagination";
@@ -76,9 +83,41 @@ export function PageCanvas({
       ? Math.max(0, contentHeightPx - lastPageUsedHeightPx)
       : 0;
 
-  const expectedTotalHeightPx =
-    normalizedTotalPages * pageMinHeightPx +
-    (normalizedTotalPages - 1) * PAGE_DESK_GAP_PX;
+  const deskRef = useRef<HTMLDivElement | null>(null);
+  const scrollRatioRef = useRef<number>(0);
+  const prevZoomScaleRef = useRef<number>(zoomScale);
+
+  const handleDeskScroll = useCallback(() => {
+    const desk = deskRef.current;
+    if (!desk || desk.scrollHeight <= 0) {
+      return;
+    }
+    scrollRatioRef.current = desk.scrollTop / desk.scrollHeight;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (prevZoomScaleRef.current === zoomScale) {
+      return;
+    }
+    prevZoomScaleRef.current = zoomScale;
+    const desk = deskRef.current;
+    if (!desk || desk.scrollHeight <= 0) {
+      return;
+    }
+    const targetRatio = scrollRatioRef.current;
+    if (targetRatio > 0) {
+      const maxScrollTop = Math.max(0, desk.scrollHeight - desk.clientHeight);
+      desk.scrollTop = Math.min(
+        maxScrollTop,
+        Math.max(0, Math.round(targetRatio * desk.scrollHeight)),
+      );
+    }
+  }, [zoomScale]);
+
+  const frameStyle = {
+    "--page-width": formatPx(pageWidthPx),
+    "--page-min-height": formatPx(pageMinHeightPx),
+  } as CSSProperties;
 
   const sheetStyle: SheetCssVariables = {
     "--page-width": formatPx(pageWidthPx),
@@ -89,13 +128,9 @@ export function PageCanvas({
     "--margin-left": formatPx(marginLeftPx),
     "--zoom-scale": String(zoomScale),
     "--content-height": formatPx(contentHeightPx),
-    // Avoid forcing a giant GPU backing layer at default 100% zoom on WebKitGTK
-    transform: zoomScale === 1 ? "none" : `scale(${zoomScale})`,
-  };
-
-  const scaleFrameStyle: CSSProperties = {
-    width: formatPx(pageWidthPx * zoomScale),
-    minHeight: formatPx(expectedTotalHeightPx * zoomScale),
+    // Use native CSS zoom instead of transform: scale() so WebKitGTK updates
+    // scrollHeight/scrollWidth accurately without creating a giant GPU layer.
+    zoom: zoomScale,
   };
 
   const sheetDir = resolveHeaderFooterDir(pageSetup);
@@ -106,12 +141,14 @@ export function PageCanvas({
 
   return (
     <div
+      ref={deskRef}
+      onScroll={handleDeskScroll}
       className={className ? `kaghaz-desk ${className}` : "kaghaz-desk"}
       data-testid="kaghaz-desk"
     >
       <div
         className="kaghaz-page-scale-frame"
-        style={{ ...sheetStyle, ...scaleFrameStyle }}
+        style={frameStyle}
         data-testid="kaghaz-page-scale-frame"
       >
         <div

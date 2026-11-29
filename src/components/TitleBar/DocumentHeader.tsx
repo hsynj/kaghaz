@@ -45,7 +45,7 @@ export function DocumentHeader({
 
   return (
     <header
-      className="kaghaz-no-print flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3 select-none"
+      className="kaghaz-no-print flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3 select-none lg:grid lg:grid-cols-[1fr_auto_1fr]"
       data-testid="document-header"
     >
       <div className="flex items-center gap-2">
@@ -195,14 +195,6 @@ export function DocumentHeader({
             Unsaved
           </span>
         )}
-      </div>
-
-      {/* Right Shortcut Hint */}
-      <div className="hidden items-center gap-2 text-[11px] text-slate-500 lg:flex">
-        <span className="rounded bg-slate-200/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
-          Shift+Space
-        </span>
-        <span>ZWNJ (نیم‌فاصله)</span>
       </div>
     </header>
   );

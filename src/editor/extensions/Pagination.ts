@@ -167,7 +167,7 @@ function measureBlockBoxHeightPx(
     }
   }
 
-  // Fast direct layout read (unscaled by CSS transform); zero getComputedStyle calls
+  // Fast direct layout read (unscaled CSS layout pixels under native CSS zoom); zero getComputedStyle calls
   if (el.offsetHeight > 0) {
     return el.offsetHeight;
   }
@@ -353,6 +353,32 @@ interface ActiveMeasureJob {
   breaks: PageBreakSpec[];
 }
 
+function computePageSetupRenderKey(pageSetup: PageSetup): string {
+  const contentHeightPx = Math.max(
+    120,
+    twipsToPx(
+      pageSetup.heightTwips -
+        pageSetup.margins.topTwips -
+        pageSetup.margins.bottomTwips,
+    ),
+  );
+  const marginTopPx = Math.max(24, twipsToPx(pageSetup.margins.topTwips));
+  const marginBottomPx = Math.max(24, twipsToPx(pageSetup.margins.bottomTwips));
+  return [
+    pageSetup.headerText ?? "",
+    pageSetup.footerText ?? "",
+    pageSetup.showPageNumbers ? "1" : "0",
+    resolveEffectivePageNumberFormat(pageSetup),
+    pageSetup.defaultDirection,
+    String(Math.round(twipsToPx(pageSetup.widthTwips))),
+    String(Math.round(twipsToPx(pageSetup.margins.leftTwips))),
+    String(Math.round(twipsToPx(pageSetup.margins.rightTwips))),
+    String(Math.round(contentHeightPx)),
+    String(Math.round(marginTopPx)),
+    String(Math.round(marginBottomPx)),
+  ].join("|");
+}
+
 function createMeasureJob(
   view: EditorView,
   storage: PaginationStorage,
@@ -368,16 +394,7 @@ function createMeasureJob(
   );
   const marginTopPx = Math.max(24, twipsToPx(pageSetup.margins.topTwips));
   const marginBottomPx = Math.max(24, twipsToPx(pageSetup.margins.bottomTwips));
-  const renderKey = [
-    pageSetup.headerText ?? "",
-    pageSetup.footerText ?? "",
-    pageSetup.showPageNumbers ? "1" : "0",
-    resolveEffectivePageNumberFormat(pageSetup),
-    pageSetup.defaultDirection,
-    String(Math.round(contentHeightPx)),
-    String(Math.round(marginTopPx)),
-    String(Math.round(marginBottomPx)),
-  ].join("|");
+  const renderKey = computePageSetupRenderKey(pageSetup);
 
   return {
     doc: view.state.doc,
@@ -527,6 +544,9 @@ export const PaginationExtension = Extension.create<
           let rafId: number | null = null;
           let activeJob: ActiveMeasureJob | null = null;
           let lastMetrics: PaginationMetrics | null = null;
+          let lastMeasuredDoc: PmNode | null = null;
+          let lastMeasuredRenderKey = "";
+          let lastZoomScale = storage.zoomScale;
 
           const cancelScheduled = () => {
             if (debounceTimerId !== null) {
@@ -603,6 +623,9 @@ export const PaginationExtension = Extension.create<
               currentPage: metrics.totalPages,
               done: true,
             });
+
+            lastMeasuredDoc = job.doc;
+            lastMeasuredRenderKey = job.renderKey;
 
             if (unchanged) {
               return;
@@ -821,6 +844,26 @@ export const PaginationExtension = Extension.create<
                 currentPluginState.remeasureNonce !==
                   prevPluginState.remeasureNonce
               ) {
+                const nextRenderKey = computePageSetupRenderKey(
+                  storage.pageSetup,
+                );
+                const zoomChanged = storage.zoomScale !== lastZoomScale;
+                lastZoomScale = storage.zoomScale;
+
+                // Pagination is zoom-invariant under native CSS zoom (offsetHeight stays
+                // in unscaled CSS layout pixels). Skip redundant re-measure passes when
+                // only zoomScale changed and doc + pageSetup are unchanged.
+                const alreadyMeasured =
+                  updatedView.state.doc === lastMeasuredDoc &&
+                  nextRenderKey === lastMeasuredRenderKey;
+                const alreadyMeasuringSame =
+                  activeJob !== null &&
+                  activeJob.doc === updatedView.state.doc &&
+                  activeJob.renderKey === nextRenderKey;
+                if (zoomChanged && (alreadyMeasured || alreadyMeasuringSame)) {
+                  return;
+                }
+
                 scheduleDebouncedMeasure(PAGINATION_REMEASURE_DEBOUNCE_MS);
               }
             },
