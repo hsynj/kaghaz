@@ -139,6 +139,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHeadingLevel(null)}
             className={pillClass(isNormal)}
+            title="Normal Paragraph (Ctrl+Alt+0)"
           >
             Normal
           </button>
@@ -148,6 +149,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHeadingLevel(1)}
             className={pillClass(isHeading1)}
+            title="Heading 1 (Ctrl+Alt+1)"
           >
             H1
           </button>
@@ -157,6 +159,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHeadingLevel(2)}
             className={pillClass(isHeading2)}
+            title="Heading 2 (Ctrl+Alt+2)"
           >
             H2
           </button>
@@ -166,6 +169,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHeadingLevel(3)}
             className={pillClass(isHeading3)}
+            title="Heading 3 (Ctrl+Alt+3)"
           >
             H3
           </button>
@@ -206,7 +210,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().setTextAlignment("start").run()}
           className={iconButtonClass(currentAlignment === "start" || currentAlignment === "left")}
-          title="Align Start"
+          title="Align Left (Ctrl+Shift+L)"
           aria-label="Align Start"
         >
           <AlignLeft className="h-3.5 w-3.5" />
@@ -218,7 +222,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().setTextAlignment("center").run()}
           className={iconButtonClass(currentAlignment === "center")}
-          title="Align Center"
+          title="Align Center (Ctrl+Shift+E)"
           aria-label="Align Center"
         >
           <AlignCenter className="h-3.5 w-3.5" />
@@ -230,7 +234,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().setTextAlignment("end").run()}
           className={iconButtonClass(currentAlignment === "end" || currentAlignment === "right")}
-          title="Align End"
+          title="Align Right (Ctrl+Shift+R)"
           aria-label="Align End"
         >
           <AlignRight className="h-3.5 w-3.5" />
@@ -242,7 +246,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().setTextAlignment("justify").run()}
           className={iconButtonClass(currentAlignment === "justify")}
-          title="Justify"
+          title="Justify (Ctrl+Shift+J)"
           aria-label="Justify"
         >
           <AlignJustify className="h-3.5 w-3.5" />
@@ -256,7 +260,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().toggleBulletList().run()}
           className={iconButtonClass(isBulletList)}
-          title="Bullet List"
+          title="Bullet List (Ctrl+Shift+8)"
           aria-label="Bullet List"
         >
           <List className="h-3.5 w-3.5" />
@@ -270,7 +274,7 @@ export function ParagraphGroup({ editor }: ParagraphGroupProps) {
             editor?.chain().focus().setOrderedListFormat("decimal").run()
           }
           className={pillClass(isDecimalList)}
-          title="Numbered List (1, 2, 3)"
+          title="Numbered List (Ctrl+Shift+7)"
           aria-label="Decimal Ordered List"
         >
           <ListOrdered className="mr-1 h-3.5 w-3.5" />

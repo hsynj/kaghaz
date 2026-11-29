@@ -28,7 +28,12 @@ import type {
   DocumentSession,
   LoadProgressStage,
 } from "./types/ipc";
-import type { DocumentStats, ToastMessage, ToastSeverity } from "./types/ui";
+import {
+  ZOOM_CONFIG,
+  type DocumentStats,
+  type ToastMessage,
+  type ToastSeverity,
+} from "./types/ui";
 
 interface ActiveLoadProgress {
   fileName: string;
@@ -296,31 +301,52 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       const mod = event.ctrlKey || event.metaKey;
-      if (!mod) return;
+      if (!mod || event.altKey) return;
 
-      const key = event.key.toLowerCase();
-      if (key === "n") {
+      const { code, shiftKey } = event;
+
+      if (!shiftKey && code === "KeyN") {
         event.preventDefault();
+        event.stopPropagation();
         void handleNewDocument("a4", "auto");
-      } else if (key === "o") {
+      } else if (!shiftKey && code === "KeyO") {
         event.preventDefault();
+        event.stopPropagation();
         void handleOpenDocument();
-      } else if (key === "s" && event.shiftKey) {
+      } else if (shiftKey && code === "KeyS") {
         event.preventDefault();
+        event.stopPropagation();
         void performSave(true);
-      } else if (key === "s") {
+      } else if (!shiftKey && code === "KeyS") {
         event.preventDefault();
+        event.stopPropagation();
         void performSave(false);
-      } else if (key === "p") {
+      } else if (!shiftKey && code === "KeyP") {
         event.preventDefault();
+        event.stopPropagation();
         window.print();
+      } else if (code === "Equal" || code === "NumpadAdd") {
+        event.preventDefault();
+        event.stopPropagation();
+        const { zoomPercent, setZoomPercent } = useDocumentStore.getState();
+        setZoomPercent(zoomPercent + ZOOM_CONFIG.step);
+      } else if (!shiftKey && (code === "Minus" || code === "NumpadSubtract")) {
+        event.preventDefault();
+        event.stopPropagation();
+        const { zoomPercent, setZoomPercent } = useDocumentStore.getState();
+        setZoomPercent(zoomPercent - ZOOM_CONFIG.step);
+      } else if (!shiftKey && (code === "Digit0" || code === "Numpad0")) {
+        event.preventDefault();
+        event.stopPropagation();
+        useDocumentStore.getState().setZoomPercent(ZOOM_CONFIG.defaultPercent);
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
   }, [handleNewDocument, handleOpenDocument, performSave]);
 

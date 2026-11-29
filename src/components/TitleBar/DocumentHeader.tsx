@@ -158,7 +158,7 @@ export function DocumentHeader({
             disabled={!canRedo}
             onClick={() => editor?.chain().focus().redo().run()}
             className="rounded-md p-1.5 text-slate-600 hover:bg-slate-200/70 disabled:opacity-35"
-            title="Redo (Ctrl+Y)"
+            title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
             aria-label="Redo"
           >
             <Redo2 className="h-3.5 w-3.5" />

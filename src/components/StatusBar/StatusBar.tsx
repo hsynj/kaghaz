@@ -76,7 +76,7 @@ export function StatusBar({ stats }: StatusBarProps) {
           onClick={() => setZoomPercent(zoomPercent - ZOOM_CONFIG.step)}
           disabled={zoomPercent <= ZOOM_CONFIG.min}
           className="rounded p-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-35"
-          title="Zoom Out"
+          title="Zoom Out (Ctrl+-)"
           aria-label="Zoom Out"
         >
           <Minus className="h-3 w-3" />
@@ -98,7 +98,7 @@ export function StatusBar({ stats }: StatusBarProps) {
           onClick={() => setZoomPercent(zoomPercent + ZOOM_CONFIG.step)}
           disabled={zoomPercent >= ZOOM_CONFIG.max}
           className="rounded p-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-35"
-          title="Zoom In"
+          title="Zoom In (Ctrl+=)"
           aria-label="Zoom In"
         >
           <Plus className="h-3 w-3" />
@@ -108,7 +108,7 @@ export function StatusBar({ stats }: StatusBarProps) {
           type="button"
           onClick={() => setZoomPercent(ZOOM_CONFIG.defaultPercent)}
           className="w-11 rounded px-1 py-0.5 text-center font-mono text-[11px] font-medium text-slate-700 hover:bg-slate-200"
-          title="Reset Zoom to 100%"
+          title="Reset Zoom to 100% (Ctrl+0)"
           data-testid="zoom-percent-label"
         >
           {zoomPercent}%

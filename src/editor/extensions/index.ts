@@ -4,6 +4,10 @@ import type { PageSetup } from "../../types/ast";
 import type { ResolvedDirection } from "../bidi/detectDirection";
 import { PersianInput } from "../bidi/persianInput";
 import {
+  KaghazKeyboardShortcuts,
+  keyboardShortcutsPluginKey,
+} from "./KeyboardShortcuts";
+import {
   KaghazBulletList,
   KaghazListItem,
   KaghazOrderedList,
@@ -77,6 +81,7 @@ export function createKaghazExtensions(
     TextDirectionExtension.configure({
       defaultFallback,
     }),
+    KaghazKeyboardShortcuts,
     PersianInput,
     PaginationExtension.configure({
       pageSetup: options.pageSetup,
@@ -91,7 +96,9 @@ export {
   KaghazBulletList,
   KaghazHeading,
   KaghazImage,
+  KaghazKeyboardShortcuts,
   KaghazLink,
+  keyboardShortcutsPluginKey,
   KaghazListItem,
   KaghazOrderedList,
   KaghazParagraph,

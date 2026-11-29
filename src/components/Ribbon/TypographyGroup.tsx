@@ -194,7 +194,7 @@ export function TypographyGroup({ editor }: TypographyGroupProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => editor?.chain().focus().toggleStrike().run()}
           className={toggleButtonClass(isStrike)}
-          title="Strikethrough"
+          title="Strikethrough (Ctrl+Shift+X)"
           aria-label="Strikethrough"
           aria-pressed={isStrike}
         >
