@@ -3,7 +3,9 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Underline } from "@tiptap/extension-underline";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { twipsToPx } from "../../bridge/units";
+import { ImageNodeView } from "../nodeviews/ImageNodeView";
 import type {
   HexColor,
   PageSetup,
@@ -46,9 +48,28 @@ declare module "@tiptap/core" {
         widthTwips?: number;
         heightTwips?: number;
         alt?: string;
+        opacity?: number;
+        wrapMode?: ImageWrapMode;
       }) => ReturnType;
     };
   }
+}
+
+export type ImageWrapMode = "inline" | "behind" | "inFront";
+
+function clampImageOpacity(value: unknown): number {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) {
+    return 1;
+  }
+  return Math.min(1, Math.max(0.1, Math.round(num * 100) / 100));
+}
+
+function parseImageWrapMode(value: unknown): ImageWrapMode {
+  if (value === "behind" || value === "inFront" || value === "inline") {
+    return value;
+  }
+  return "inline";
 }
 
 function quoteFontName(name: string): string {
@@ -414,6 +435,7 @@ export const SectionBreakNode = Node.create({
 export const KaghazImage = Image.extend({
   inline: true,
   group: "inline",
+  draggable: false,
 
   addAttributes() {
     return {
@@ -463,12 +485,32 @@ export const KaghazImage = Image.extend({
           return {};
         },
       },
+      opacity: {
+        default: 1,
+        parseHTML: (element: HTMLElement): number => {
+          const raw = element.getAttribute("data-opacity") ?? element.style.opacity;
+          return raw ? clampImageOpacity(raw) : 1;
+        },
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const opacity = clampImageOpacity(attributes.opacity);
+          return opacity < 1 ? { "data-opacity": String(opacity) } : {};
+        },
+      },
+      wrapMode: {
+        default: "inline" as ImageWrapMode,
+        parseHTML: (element: HTMLElement): ImageWrapMode =>
+          parseImageWrapMode(element.getAttribute("data-wrap-mode")),
+        renderHTML: (attributes: Record<string, unknown>) => ({
+          "data-wrap-mode": parseImageWrapMode(attributes.wrapMode),
+        }),
+      },
     };
   },
 
   renderHTML({ node, HTMLAttributes }) {
     const w = node.attrs.widthTwips as number | null | undefined;
     const h = node.attrs.heightTwips as number | null | undefined;
+    const opacity = clampImageOpacity(node.attrs.opacity);
     const wPx =
       typeof w === "number" && w > 0 ? Math.max(1, Math.round(twipsToPx(w))) : null;
     const hPx =
@@ -486,6 +528,9 @@ export const KaghazImage = Image.extend({
     } else if (hPx) {
       inlineStyles.push(`height: ${hPx}px`);
     }
+    if (opacity < 1) {
+      inlineStyles.push(`opacity: ${opacity}`);
+    }
 
     return [
       "img",
@@ -495,6 +540,202 @@ export const KaghazImage = Image.extend({
         style: inlineStyles.join("; "),
       }),
     ];
+  },
+
+  addNodeView() {
+    const createReactNodeView = ReactNodeViewRenderer(ImageNodeView);
+    return (props) => {
+      let currentNode = props.node;
+      let reactView: ReturnType<typeof createReactNodeView> | null = null;
+
+      const host = document.createElement("span");
+      host.className = "kaghaz-image-host";
+      host.setAttribute("data-selected", "false");
+      host.draggable = false;
+      host.addEventListener("dragstart", (event) => {
+        event.preventDefault();
+      });
+
+      const staticImg = document.createElement("img");
+      staticImg.setAttribute("loading", "lazy");
+      staticImg.setAttribute("decoding", "async");
+      staticImg.draggable = false;
+
+      const behindBadge = document.createElement("button");
+      behindBadge.type = "button";
+      behindBadge.className = "kaghaz-image-behind-badge kaghaz-no-print";
+      behindBadge.setAttribute("aria-label", "Select background image");
+      behindBadge.title = "Select image";
+      behindBadge.textContent = "IMG";
+      behindBadge.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      behindBadge.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const pos = typeof props.getPos === "function" ? props.getPos() : undefined;
+        if (typeof pos === "number") {
+          props.editor.commands.setNodeSelection(pos);
+        }
+      });
+
+      const syncStaticImg = (node: typeof currentNode) => {
+        const attrs = node.attrs as Record<string, unknown>;
+        const wrapMode = parseImageWrapMode(attrs.wrapMode);
+        const opacity = clampImageOpacity(attrs.opacity);
+
+        host.setAttribute("data-wrap-mode", wrapMode);
+        staticImg.src = String(attrs.src ?? "");
+        staticImg.alt = typeof attrs.alt === "string" ? attrs.alt : "";
+        staticImg.setAttribute(
+          "data-mime-type",
+          typeof attrs.mimeType === "string" && attrs.mimeType.length > 0
+            ? attrs.mimeType
+            : "image/png",
+        );
+        staticImg.setAttribute("data-wrap-mode", wrapMode);
+        if (opacity < 1) {
+          staticImg.setAttribute("data-opacity", String(opacity));
+        } else {
+          staticImg.removeAttribute("data-opacity");
+        }
+
+        const w = attrs.widthTwips;
+        const h = attrs.heightTwips;
+        const wPx =
+          typeof w === "number" && w > 0 ? Math.max(1, Math.round(twipsToPx(w))) : null;
+        const hPx =
+          typeof h === "number" && h > 0 ? Math.max(1, Math.round(twipsToPx(h))) : null;
+
+        if (wPx !== null) {
+          staticImg.setAttribute("data-width-twips", String(w));
+          staticImg.setAttribute("width", String(wPx));
+        } else {
+          staticImg.removeAttribute("data-width-twips");
+          staticImg.removeAttribute("width");
+        }
+        if (hPx !== null) {
+          staticImg.setAttribute("data-height-twips", String(h));
+          staticImg.setAttribute("height", String(hPx));
+        } else {
+          staticImg.removeAttribute("data-height-twips");
+          staticImg.removeAttribute("height");
+        }
+
+        const styles: string[] = ["max-width: 100%"];
+        if (wPx && hPx) {
+          styles.push(
+            `width: ${wPx}px`,
+            `aspect-ratio: ${wPx} / ${hPx}`,
+            "height: auto",
+          );
+        } else if (wPx) {
+          styles.push(`width: ${wPx}px`, "height: auto");
+        } else if (hPx) {
+          styles.push(`height: ${hPx}px`);
+        }
+        if (opacity < 1) {
+          styles.push(`opacity: ${opacity}`);
+        }
+        staticImg.setAttribute("style", styles.join("; "));
+
+        if (!reactView) {
+          if (wrapMode === "behind") {
+            if (!behindBadge.isConnected) {
+              host.appendChild(behindBadge);
+            }
+          } else if (behindBadge.isConnected) {
+            behindBadge.remove();
+          }
+        }
+      };
+
+      host.appendChild(staticImg);
+      syncStaticImg(currentNode);
+
+      return {
+        dom: host,
+        update(updatedNode, decorations, innerDecorations) {
+          if (updatedNode.type !== currentNode.type) {
+            return false;
+          }
+          currentNode = updatedNode;
+          host.setAttribute(
+            "data-wrap-mode",
+            parseImageWrapMode(updatedNode.attrs.wrapMode),
+          );
+          if (reactView?.update) {
+            return reactView.update(updatedNode, decorations, innerDecorations);
+          }
+          syncStaticImg(updatedNode);
+          return true;
+        },
+        selectNode() {
+          host.setAttribute("data-selected", "true");
+          if (!reactView) {
+            reactView = createReactNodeView({
+              ...props,
+              node: currentNode,
+            });
+            if (reactView.dom instanceof HTMLElement) {
+              reactView.dom.draggable = false;
+              reactView.dom.removeAttribute("draggable");
+            }
+            host.replaceChildren(reactView.dom);
+          }
+          reactView.selectNode?.();
+        },
+        deselectNode() {
+          host.setAttribute("data-selected", "false");
+          host.classList.remove("ProseMirror-selectednode");
+          staticImg.classList.remove("ProseMirror-selectednode");
+          if (reactView) {
+            reactView.deselectNode?.();
+            reactView.destroy?.();
+            reactView = null;
+          }
+          host.replaceChildren(staticImg);
+          syncStaticImg(currentNode);
+        },
+        stopEvent(event) {
+          const target = event.target as HTMLElement | null;
+          if (
+            target?.closest?.(".kaghaz-image-toolbar") ||
+            target?.closest?.(".kaghaz-image-handle") ||
+            target?.closest?.(".kaghaz-image-behind-badge")
+          ) {
+            return true;
+          }
+          if (reactView?.stopEvent) {
+            return reactView.stopEvent(event);
+          }
+          return false;
+        },
+        ignoreMutation(mutation) {
+          const target = mutation.target as globalThis.Node | null;
+          const el =
+            target instanceof HTMLElement ? target : target?.parentElement ?? null;
+          if (
+            el?.closest?.(".kaghaz-image-toolbar") ||
+            el?.closest?.(".kaghaz-image-handle") ||
+            el?.closest?.(".kaghaz-image-behind-badge")
+          ) {
+            return true;
+          }
+          if (reactView?.ignoreMutation) {
+            return reactView.ignoreMutation(mutation);
+          }
+          return true;
+        },
+        destroy() {
+          if (reactView) {
+            reactView.destroy?.();
+            reactView = null;
+          }
+        },
+      };
+    };
   },
 
   addCommands() {
@@ -511,6 +752,8 @@ export const KaghazImage = Image.extend({
               widthTwips: options.widthTwips ?? null,
               heightTwips: options.heightTwips ?? null,
               alt: options.alt ?? null,
+              opacity: clampImageOpacity(options.opacity),
+              wrapMode: parseImageWrapMode(options.wrapMode),
             },
           }),
     };

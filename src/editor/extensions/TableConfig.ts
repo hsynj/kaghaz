@@ -14,10 +14,31 @@ import type {
   VerticalAlignment,
 } from "../../types/ast";
 
+export type TableStylePreset =
+  | "grid"
+  | "striped"
+  | "modern-blue"
+  | "dark-header"
+  | "minimal";
+
+function parseTableStylePreset(value: unknown): TableStylePreset {
+  if (
+    value === "striped" ||
+    value === "modern-blue" ||
+    value === "dark-header" ||
+    value === "minimal" ||
+    value === "grid"
+  ) {
+    return value;
+  }
+  return "grid";
+}
+
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     kaghazTable: {
       setTableBidiVisual: (bidiVisual: boolean) => ReturnType;
+      setTableStyle: (tableStyle: TableStylePreset) => ReturnType;
     };
   }
 }
@@ -115,6 +136,14 @@ export const KaghazTable = Table.extend({
         default: undefined as TableBorders | undefined,
         rendered: false,
       },
+      tableStyle: {
+        default: "grid" as TableStylePreset,
+        parseHTML: (element: HTMLElement): TableStylePreset =>
+          parseTableStylePreset(element.getAttribute("data-table-style")),
+        renderHTML: (attributes: Record<string, unknown>) => ({
+          "data-table-style": parseTableStylePreset(attributes.tableStyle),
+        }),
+      },
     };
   },
 
@@ -125,6 +154,12 @@ export const KaghazTable = Table.extend({
         (bidiVisual: boolean) =>
         ({ commands }) =>
           commands.updateAttributes(this.name, { bidiVisual }),
+      setTableStyle:
+        (tableStyle: TableStylePreset) =>
+        ({ commands }) =>
+          commands.updateAttributes(this.name, {
+            tableStyle: parseTableStylePreset(tableStyle),
+          }),
     };
   },
 }).configure({

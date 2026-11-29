@@ -7,6 +7,7 @@ import {
   useState,
   type MouseEvent,
 } from "react";
+import { TableToolbar } from "../components/TableToolbar/TableToolbar";
 import { createDefaultPageSetup, useDocumentStore } from "../store/documentStore";
 import type { TextDirection } from "../types/ast";
 import type { DocumentStats } from "../types/ui";
@@ -246,13 +247,16 @@ export function KaghazEditor({
   );
 
   return (
-    <PageCanvas
-      onSheetClick={handleSheetClick}
-      totalPages={paginationMetrics.totalPages}
-      lastPageUsedHeightPx={paginationMetrics.lastPageUsedHeightPx}
-    >
-      <EditorContent editor={editor} className="kaghaz-editor-content" />
-    </PageCanvas>
+    <>
+      <TableToolbar editor={editor} />
+      <PageCanvas
+        onSheetClick={handleSheetClick}
+        totalPages={paginationMetrics.totalPages}
+        lastPageUsedHeightPx={paginationMetrics.lastPageUsedHeightPx}
+      >
+        <EditorContent editor={editor} className="kaghaz-editor-content" />
+      </PageCanvas>
+    </>
   );
 }
 
