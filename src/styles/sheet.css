@@ -923,33 +923,65 @@
  * ---------------------------------------------------------------------------- */
 
 @page {
-  margin: 0;
+  margin: 25.4mm;
 }
 
 @media print {
-  html,
-  body,
-  #root {
-    background: #ffffff !important;
-    height: auto !important;
-    overflow: visible !important;
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    contain: none !important;
   }
 
+  /* Explicitly reset all ancestor containers so WebKitGTK print pagination never aborts */
+  html,
+  body,
+  #root,
+  .kaghaz-app,
+  .kaghaz-app-shell,
+  .kaghaz-workspace,
+  .kaghaz-app-main,
+  .kaghaz-app-main > *,
+  .kaghaz-desk {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    position: static !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide all non-document chrome, overlays, toolbars, and editor handles */
+  .kaghaz-app-shell > :not(main),
+  .kaghaz-app-main > :not(:has(.kaghaz-desk)),
   .kaghaz-no-print,
   .kaghaz-margin-corner,
   .kaghaz-image-toolbar,
   .kaghaz-image-handle,
   .kaghaz-image-behind-badge,
-  .kaghaz-table-toolbar {
+  .kaghaz-table-toolbar,
+  [data-testid="document-header"],
+  [data-testid="ribbon-toolbar"],
+  [data-testid="status-bar"],
+  [data-testid="search-bar"],
+  [data-testid="loading-overlay"],
+  [data-testid="toast-container"] {
     display: none !important;
   }
 
-  .kaghaz-image-wrapper--selected {
+  /* Clear editor selection highlights & outlines */
+  .kaghaz-image-wrapper--selected,
+  .kaghaz-sheet-content .ProseMirror img.ProseMirror-selectednode {
     outline: none !important;
   }
 
-  .kaghaz-page-break-filler,
-  .kaghaz-page-desk-gap {
+  .kaghaz-sheet-content .ProseMirror .selectedCell::after {
     display: none !important;
   }
 
@@ -959,31 +991,97 @@
     box-shadow: none !important;
   }
 
+  /* Hide screen-only pagination spacers & desk gaps */
+  .kaghaz-page-break-filler,
+  .kaghaz-page-desk-gap {
+    display: none !important;
+  }
+
+  /* Convert pagination spacer widgets into clean zero-height print page breaks */
   .kaghaz-page-break-spacer {
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .kaghaz-desk {
+    page-break-before: always;
+    break-before: page;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
     padding: 0 !important;
-    background: #ffffff !important;
-    overflow: visible !important;
-    display: block !important;
+    overflow: hidden !important;
+    contain: none !important;
   }
 
+  /* Collapse screen margin zones so @page margins never double-margin */
+  .kaghaz-page-header-zone--first[data-empty="true"],
+  .kaghaz-page-footer-zone--last[data-empty="true"] {
+    display: none !important;
+  }
+
+  .kaghaz-page-header-zone--first,
+  .kaghaz-page-footer-zone--last {
+    height: auto !important;
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+  }
+
+  .kaghaz-page-header-zone--first {
+    padding-bottom: 8pt !important;
+  }
+
+  .kaghaz-page-footer-zone--last {
+    padding-top: 8pt !important;
+  }
+
+  /* Reset sheet geometry for native WebKitGTK printing */
   .kaghaz-page-scale-frame {
-    width: var(--page-width) !important;
-    min-height: var(--page-min-height) !important;
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 !important;
   }
 
   .kaghaz-page-sheet {
+    display: block !important;
+    position: static !important;
     zoom: 1 !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     margin: 0 !important;
-    width: var(--page-width) !important;
-    min-height: var(--page-min-height) !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .kaghaz-sheet-content,
+  .kaghaz-editor-content,
+  .kaghaz-sheet-content .ProseMirror,
+  .kaghaz-sheet-content .tiptap {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Prevent awkward mid-element page splits */
+  img,
+  tr,
+  .kaghaz-image-host,
+  .kaghaz-image-wrapper {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
   }
 }

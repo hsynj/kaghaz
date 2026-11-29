@@ -1,5 +1,4 @@
 import type { Editor, JSONContent } from "@tiptap/react";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { astToTipTap } from "./bridge/astToTipTap";
 import { tipTapToAst } from "./bridge/tipTapToAst";
@@ -8,6 +7,7 @@ import { RibbonToolbar } from "./components/Ribbon/RibbonToolbar";
 import { SearchBar } from "./components/SearchBar/SearchBar";
 import { StatusBar } from "./components/StatusBar/StatusBar";
 import { DocumentHeader } from "./components/TitleBar/DocumentHeader";
+import { Toast } from "./components/Toast/Toast";
 import { KaghazEditor } from "./editor/KaghazEditor";
 import type { PaginationProgressPayload } from "./editor/extensions";
 import {
@@ -91,7 +91,7 @@ export function App() {
       options?: { details?: string; errorCode?: AppErrorPayload["code"]; durationMs?: number },
     ) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const durationMs = options?.durationMs ?? (severity === "error" ? 7000 : 3500);
+      const durationMs = options?.durationMs ?? (severity === "error" ? 6000 : 3000);
       setToasts((prev) => [
         ...prev,
         {
@@ -288,7 +288,9 @@ export function App() {
             fileName: response.fileName,
             document: nextAst,
           });
-          pushToast("success", "Document saved", response.fileName);
+          pushToast("success", `Saved: ${response.fileName}`, "", {
+            durationMs: 3000,
+          });
         }
       } catch (error) {
         pushErrorToast("Failed to save .docx file", error);
@@ -341,6 +343,49 @@ export function App() {
     }));
   }, []);
 
+  const handlePrint = useCallback(() => {
+    // Clear active search bar & search highlights before printing
+    setSearchState((prev) =>
+      prev.isOpen
+        ? {
+            ...prev,
+            isOpen: false,
+            seedQuery: "",
+          }
+        : prev,
+    );
+
+    // Clear any active image/node selection and editor focus so handles/outlines never print
+    if (editor && !editor.isDestroyed) {
+      const { selection } = editor.state;
+      if ("node" in selection) {
+        editor.commands.setTextSelection(selection.from);
+      }
+      editor.commands.blur();
+    }
+
+    window.getSelection?.()?.removeAllRanges();
+
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    } else {
+      window.print();
+    }
+  }, [editor]);
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      pushToast("success", "Print / PDF completed", "", { durationMs: 3000 });
+    };
+
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => {
+      window.removeEventListener("afterprint", handleAfterPrint);
+    };
+  }, [pushToast]);
+
   useEffect(() => {
     document.title = `${isDirty ? "* " : ""}${fileName} — Kaghaz`;
   }, [fileName, isDirty]);
@@ -380,7 +425,7 @@ export function App() {
       } else if (!shiftKey && code === "KeyP") {
         event.preventDefault();
         event.stopPropagation();
-        window.print();
+        handlePrint();
       } else if (code === "Equal" || code === "NumpadAdd") {
         event.preventDefault();
         event.stopPropagation();
@@ -402,10 +447,10 @@ export function App() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [handleNewDocument, handleOpenDocument, openSearchBar, performSave]);
+  }, [handleNewDocument, handleOpenDocument, handlePrint, openSearchBar, performSave]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-200 text-slate-900">
+    <div className="kaghaz-app kaghaz-app-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-200 text-slate-900">
       <DocumentHeader
         editor={editor}
         isBusy={isBusy}
@@ -413,11 +458,12 @@ export function App() {
         onOpen={handleOpenDocument}
         onSave={handleSaveDocument}
         onSaveAs={handleSaveAsDocument}
+        onPrint={handlePrint}
       />
 
       <RibbonToolbar editor={editor} />
 
-      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <main className="kaghaz-workspace kaghaz-app-main relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <SearchBar
           editor={editor}
           isOpen={searchState.isOpen}
@@ -447,65 +493,7 @@ export function App() {
         />
       )}
 
-      {toasts.length > 0 && (
-        <div
-          className="kaghaz-no-print fixed right-4 bottom-10 z-50 flex max-w-md flex-col gap-2"
-          role="status"
-          aria-live="polite"
-          data-testid="toast-container"
-        >
-          {toasts.map((toast) => {
-            const borderClass =
-              toast.severity === "error"
-                ? "border-rose-300 bg-rose-50/95"
-                : toast.severity === "success"
-                  ? "border-emerald-200 bg-white"
-                  : "border-slate-200 bg-white";
-
-            return (
-              <div
-                key={toast.id}
-                className={`flex items-start gap-2.5 rounded-lg border p-3 shadow-lg ${borderClass}`}
-                data-testid={`toast-${toast.severity}`}
-              >
-                <span className="mt-0.5 shrink-0">
-                  {toast.severity === "error" ? (
-                    <AlertCircle className="h-4 w-4 text-rose-600" />
-                  ) : toast.severity === "success" ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  ) : (
-                    <Info className="h-4 w-4 text-blue-600" />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-900">{toast.title}</span>
-                    {toast.errorCode && (
-                      <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-rose-700">
-                        {toast.errorCode}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 break-words text-slate-700">{toast.message}</div>
-                  {toast.details && (
-                    <div className="mt-1 break-words font-mono text-[11px] text-slate-500">
-                      {toast.details}
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissToast(toast.id)}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600"
-                  aria-label="Dismiss notification"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <Toast toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

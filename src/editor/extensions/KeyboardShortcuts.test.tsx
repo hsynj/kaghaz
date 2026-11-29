@@ -466,7 +466,9 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       });
       window.dispatchEvent(printEvent);
       expect(printEvent.defaultPrevented).toBe(true);
-      expect(printSpy).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(printSpy).toHaveBeenCalledTimes(1);
+      });
 
       // Zoom In (Ctrl+Equal & Ctrl+NumpadAdd)
       window.dispatchEvent(

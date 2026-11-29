@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -40,6 +41,13 @@ interface SheetCssVariables extends CSSProperties {
 function formatPx(value: number): string {
   return `${Number(value.toFixed(4))}px`;
 }
+
+function formatMmFromTwips(twips: number): string {
+  const mm = Math.max(0, (twips / 1440) * 25.4);
+  return `${Number(mm.toFixed(2))}mm`;
+}
+
+const PRINT_PAGE_STYLE_ID = "kaghaz-dynamic-print-page";
 
 export function PageCanvas({
   children,
@@ -138,6 +146,42 @@ export function PageCanvas({
   const headerText = pageSetup.headerText?.trim() ?? "";
   const footerText = pageSetup.footerText?.trim() ?? "";
   const showPageNumbers = Boolean(pageSetup.showPageNumbers);
+  const hasFooterContent = footerText.length > 0 || showPageNumbers;
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.head) {
+      return;
+    }
+
+    let styleEl = document.getElementById(
+      PRINT_PAGE_STYLE_ID,
+    ) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = PRINT_PAGE_STYLE_ID;
+      document.head.appendChild(styleEl);
+    }
+
+    const widthMm = formatMmFromTwips(pageSetup.widthTwips);
+    const heightMm = formatMmFromTwips(pageSetup.heightTwips);
+    const marginTopMm = formatMmFromTwips(pageSetup.margins.topTwips);
+    const marginRightMm = formatMmFromTwips(pageSetup.margins.rightTwips);
+    const marginBottomMm = formatMmFromTwips(pageSetup.margins.bottomTwips);
+    const marginLeftMm = formatMmFromTwips(pageSetup.margins.leftTwips);
+
+    styleEl.textContent = `@page { size: ${widthMm} ${heightMm}; margin: ${marginTopMm} ${marginRightMm} ${marginBottomMm} ${marginLeftMm}; }`;
+
+    return () => {
+      styleEl?.remove();
+    };
+  }, [
+    pageSetup.widthTwips,
+    pageSetup.heightTwips,
+    pageSetup.margins.topTwips,
+    pageSetup.margins.rightTwips,
+    pageSetup.margins.bottomTwips,
+    pageSetup.margins.leftTwips,
+  ]);
 
   return (
     <div
@@ -186,6 +230,7 @@ export function PageCanvas({
             dir={sheetDir}
             style={{ height: formatPx(marginTopPx) }}
             data-testid="page-header-1"
+            data-empty={headerText.length === 0 ? "true" : undefined}
           >
             <span className="kaghaz-hf-text">{headerText}</span>
           </div>
@@ -211,6 +256,7 @@ export function PageCanvas({
             dir={sheetDir}
             style={{ height: formatPx(marginBottomPx) }}
             data-testid={`page-footer-${normalizedTotalPages}`}
+            data-empty={!hasFooterContent ? "true" : undefined}
           >
             <span className="kaghaz-hf-text">{footerText}</span>
             {showPageNumbers && (

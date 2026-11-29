@@ -19,6 +19,7 @@ export interface DocumentHeaderProps {
   onOpen?: () => void;
   onSave?: () => void;
   onSaveAs?: () => void;
+  onPrint?: () => void;
 }
 
 export function DocumentHeader({
@@ -28,6 +29,7 @@ export function DocumentHeader({
   onOpen,
   onSave,
   onSaveAs,
+  onPrint,
 }: DocumentHeaderProps) {
   const fileName = useDocumentStore((state) => state.fileName);
   const currentPath = useDocumentStore((state) => state.currentPath);
@@ -165,10 +167,10 @@ export function DocumentHeader({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={onPrint ?? (() => window.print())}
             className="rounded-md p-1.5 text-slate-600 hover:bg-slate-200/70"
-            title="Print (Ctrl+P)"
-            aria-label="Print"
+            title="Print / Save as PDF (Ctrl+P)"
+            aria-label="Print / Save as PDF"
           >
             <Printer className="h-3.5 w-3.5" />
           </button>
