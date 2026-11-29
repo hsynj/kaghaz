@@ -28,6 +28,9 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 base64 = "0.23"
+typst = "0.15.1"
+typst-pdf = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["scan-fonts", "embedded-fonts"] }
 
 [dev-dependencies]
 tempfile = "3"

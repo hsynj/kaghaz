@@ -5,7 +5,7 @@ use tauri::Emitter;
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::document_model::{
-    DOCX_LOAD_PROGRESS_EVENT, DocumentSession, KaghazDocument, LoadProgressPayload,
+    DOCX_LOAD_PROGRESS_EVENT, Document, DocumentSession, KaghazDocument, LoadProgressPayload,
     PageSizePreset, SaveDocumentRequest, SaveDocumentResponse, TextDirection, validate_document,
 };
 use crate::docx_parser::parse_docx_path_with_media_store;
@@ -132,6 +132,41 @@ pub async fn save_docx(
     })??;
 
     Ok(record_saved_session(resolved_path, &state))
+}
+
+/// Compiles a `Document` AST to a native PDF via embedded Typst and writes it atomically to `output_path`.
+#[tauri::command]
+pub async fn export_pdf(
+    state: tauri::State<'_, SessionState>,
+    doc: Document,
+    output_path: String,
+) -> Result<String, String> {
+    let trimmed_path = output_path.trim().to_string();
+    if trimmed_path.is_empty() {
+        return Err("Export PDF failed: output path cannot be empty".to_string());
+    }
+
+    let state_clone = state.inner().clone();
+    let written_path = tauri::async_runtime::spawn_blocking(move || {
+        crate::pdf_export::export_document_to_pdf_path(
+            &doc,
+            Path::new(&trimmed_path),
+            Some(&|media_id| state_clone.get_media(media_id)),
+        )
+    })
+    .await
+    .map_err(|err| format!("Background PDF export task failed: {err}"))?
+    .map_err(|app_err| {
+        let payload = app_err.to_payload();
+        match payload.details {
+            Some(details) if !details.trim().is_empty() => {
+                format!("{}: {details}", payload.message)
+            }
+            _ => payload.message,
+        }
+    })?;
+
+    Ok(written_path.to_string_lossy().into_owned())
 }
 
 pub(crate) fn create_new_session(

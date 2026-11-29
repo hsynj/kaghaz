@@ -15,6 +15,8 @@ vi.mock("../../services/tauriClient", () => ({
   newDocument: vi.fn(),
   openDocx: vi.fn(),
   saveDocx: vi.fn(),
+  pickSavePdfPath: vi.fn(),
+  exportPdf: vi.fn(),
   subscribeLoadProgress: vi.fn().mockResolvedValue(() => {}),
   normalizeAppError: vi.fn((err: unknown) => ({
     code: "INTERNAL",
@@ -360,6 +362,8 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       filePath: "/tmp/existing.docx",
       fileName: "existing.docx",
     });
+    vi.mocked(tauriClient.pickSavePdfPath).mockResolvedValue("/tmp/existing.pdf");
+    vi.mocked(tauriClient.exportPdf).mockResolvedValue("/tmp/existing.pdf");
   });
 
   it.each([
@@ -372,11 +376,11 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       keys: { n: "د", o: "خ", s: "س", shiftS: "س", p: "ح", eq: "=", minus: "-", zero: "۰" },
     },
   ])(
-    "handles New, Open, Save, Save As, Print, and Zoom hotkeys on $layout layout",
+    "handles New, Open, Save, Save As, Export PDF, and Zoom hotkeys on $layout layout",
     async ({ keys }) => {
       const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
 
-      const { container, getByTitle } = render(<App />);
+      const { container, getByText, getByTitle } = render(<App />);
       await waitFor(() => {
         expect(container.querySelector(".ProseMirror")).not.toBeNull();
       });
@@ -456,7 +460,7 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       });
       await waitUntilIdle();
 
-      // Ctrl+P (Print)
+      // Ctrl+P (Export PDF)
       const printEvent = new KeyboardEvent("keydown", {
         key: keys.p,
         code: "KeyP",
@@ -467,8 +471,14 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       window.dispatchEvent(printEvent);
       expect(printEvent.defaultPrevented).toBe(true);
       await waitFor(() => {
-        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(tauriClient.pickSavePdfPath).toHaveBeenCalledTimes(1);
+        expect(tauriClient.exportPdf).toHaveBeenCalledTimes(1);
       });
+      expect(printSpy).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(getByText("PDF exported: existing.pdf")).toBeTruthy();
+      });
+      await waitUntilIdle();
 
       // Zoom In (Ctrl+Equal & Ctrl+NumpadAdd)
       window.dispatchEvent(
@@ -557,4 +567,56 @@ describe("Global App Hotkeys (capture phase, English & Persian layouts)", () => 
       printSpy.mockRestore();
     },
   );
+
+  it("does not export or show a toast when the PDF save dialog is cancelled", async () => {
+    vi.mocked(tauriClient.pickSavePdfPath).mockResolvedValueOnce(null);
+
+    const { container, queryByTestId } = render(<App />);
+    await waitFor(() => {
+      expect(container.querySelector(".ProseMirror")).not.toBeNull();
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "p",
+        code: "KeyP",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(tauriClient.pickSavePdfPath).toHaveBeenCalledTimes(1);
+    });
+    expect(tauriClient.exportPdf).not.toHaveBeenCalled();
+    expect(queryByTestId("toast-container")).toBeNull();
+  });
+
+  it("renders an error toast when exportPdf rejects", async () => {
+    vi.mocked(tauriClient.exportPdf).mockRejectedValueOnce(
+      "Failed to write PDF: Permission denied",
+    );
+
+    const { container, getByTestId, getByText } = render(<App />);
+    await waitFor(() => {
+      expect(container.querySelector(".ProseMirror")).not.toBeNull();
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "p",
+        code: "KeyP",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(getByTestId("toast-error")).toBeTruthy();
+    });
+    expect(getByText("PDF export failed")).toBeTruthy();
+    expect(getByText("Failed to write PDF: Permission denied")).toBeTruthy();
+  });
 });

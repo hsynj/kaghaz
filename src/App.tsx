@@ -11,9 +11,11 @@ import { Toast } from "./components/Toast/Toast";
 import { KaghazEditor } from "./editor/KaghazEditor";
 import type { PaginationProgressPayload } from "./editor/extensions";
 import {
+  exportPdf,
   newDocument,
   normalizeAppError,
   openDocx,
+  pickSavePdfPath,
   saveDocx,
   subscribeLoadProgress,
 } from "./services/tauriClient";
@@ -343,48 +345,30 @@ export function App() {
     }));
   }, []);
 
-  const handlePrint = useCallback(() => {
-    // Clear active search bar & search highlights before printing
-    setSearchState((prev) =>
-      prev.isOpen
-        ? {
-            ...prev,
-            isOpen: false,
-            seedQuery: "",
-          }
-        : prev,
-    );
-
-    // Clear any active image/node selection and editor focus so handles/outlines never print
-    if (editor && !editor.isDestroyed) {
-      const { selection } = editor.state;
-      if ("node" in selection) {
-        editor.commands.setTextSelection(selection.from);
+  const handleExportPdf = useCallback(async () => {
+    if (isBusy) return;
+    setIsBusy(true);
+    try {
+      const outputPath = await pickSavePdfPath(useDocumentStore.getState().fileName);
+      if (!outputPath) {
+        return;
       }
-      editor.commands.blur();
-    }
 
-    window.getSelection?.()?.removeAllRanges();
-
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        window.print();
+      const doc = getCurrentAstDocument();
+      const writtenPath = await exportPdf(doc, outputPath);
+      const exportedName =
+        writtenPath.split(/[\\/]/).pop() ||
+        outputPath.split(/[\\/]/).pop() ||
+        "document.pdf";
+      pushToast("success", `PDF exported: ${exportedName}`, "", {
+        durationMs: 3000,
       });
-    } else {
-      window.print();
+    } catch (error) {
+      pushErrorToast("PDF export failed", error);
+    } finally {
+      setIsBusy(false);
     }
-  }, [editor]);
-
-  useEffect(() => {
-    const handleAfterPrint = () => {
-      pushToast("success", "Print / PDF completed", "", { durationMs: 3000 });
-    };
-
-    window.addEventListener("afterprint", handleAfterPrint);
-    return () => {
-      window.removeEventListener("afterprint", handleAfterPrint);
-    };
-  }, [pushToast]);
+  }, [getCurrentAstDocument, isBusy, pushErrorToast, pushToast]);
 
   useEffect(() => {
     document.title = `${isDirty ? "* " : ""}${fileName} — Kaghaz`;
@@ -425,7 +409,7 @@ export function App() {
       } else if (!shiftKey && code === "KeyP") {
         event.preventDefault();
         event.stopPropagation();
-        handlePrint();
+        void handleExportPdf();
       } else if (code === "Equal" || code === "NumpadAdd") {
         event.preventDefault();
         event.stopPropagation();
@@ -447,7 +431,7 @@ export function App() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [handleNewDocument, handleOpenDocument, handlePrint, openSearchBar, performSave]);
+  }, [handleExportPdf, handleNewDocument, handleOpenDocument, openSearchBar, performSave]);
 
   return (
     <div className="kaghaz-app kaghaz-app-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-200 text-slate-900">
@@ -458,7 +442,7 @@ export function App() {
         onOpen={handleOpenDocument}
         onSave={handleSaveDocument}
         onSaveAs={handleSaveAsDocument}
-        onPrint={handlePrint}
+        onExportPdf={handleExportPdf}
       />
 
       <RibbonToolbar editor={editor} />

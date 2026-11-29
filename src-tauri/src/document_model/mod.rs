@@ -17,6 +17,7 @@ pub use document::{
     KaghazDocument, LoadProgressPayload, LoadProgressStage, SaveDocumentRequest,
     SaveDocumentResponse,
 };
+pub type Document = KaghazDocument;
 pub use inline::{
     HexColor, HyperlinkInline, ImageInline, InlineNode, ScriptPosition, TextAlignment,
     TextDirection, TextRun, TextRunStyle, UnderlineStyle,

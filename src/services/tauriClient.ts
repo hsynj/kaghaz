@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { createDefaultDocument, DEFAULT_FILE_NAME } from "../store/documentStore";
-import type { PageSizePreset, TextDirection } from "../types/ast";
+import type { KaghazDocument, PageSizePreset, TextDirection } from "../types/ast";
 import {
   DOCX_LOAD_PROGRESS_EVENT,
   type AppErrorCode,
@@ -17,6 +17,13 @@ const DOCX_DIALOG_FILTERS = [
   {
     name: "Word Document",
     extensions: ["docx"],
+  },
+];
+
+export const PDF_DIALOG_FILTERS = [
+  {
+    name: "PDF Document",
+    extensions: ["pdf"],
   },
 ];
 
@@ -107,6 +114,33 @@ export async function pickSaveDocxPath(suggestedPathOrName?: string | null): Pro
     title: "Save Word Document",
     filters: DOCX_DIALOG_FILTERS,
     defaultPath: suggestedPathOrName ?? DEFAULT_UNTITLED_FALLBACK,
+  });
+
+  if (typeof selected === "string" && selected.length > 0) {
+    return selected;
+  }
+  return null;
+}
+
+/** Converts a document filename into a default `.pdf` export filename. */
+export function toDefaultPdfFileName(docFileName?: string | null): string {
+  const trimmed = docFileName?.trim();
+  if (!trimmed) {
+    return "Untitled.pdf";
+  }
+  const baseName = trimmed.replace(/\.docx$/i, "");
+  if (!baseName) {
+    return "Untitled.pdf";
+  }
+  return baseName.toLowerCase().endsWith(".pdf") ? baseName : `${baseName}.pdf`;
+}
+
+/** Opens the native OS `.pdf` Save As dialog. */
+export async function pickSavePdfPath(suggestedName?: string | null): Promise<string | null> {
+  const selected = await save({
+    title: "Export PDF Document",
+    filters: PDF_DIALOG_FILTERS,
+    defaultPath: toDefaultPdfFileName(suggestedName),
   });
 
   if (typeof selected === "string" && selected.length > 0) {
@@ -218,4 +252,16 @@ export async function saveDocx(
       document: request.document,
     },
   });
+}
+
+/** Exports a `KaghazDocument` to a PDF file at `outputPath` via Tauri IPC. */
+export async function exportPdf(doc: KaghazDocument, outputPath: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw {
+      code: "INTERNAL_ERROR",
+      message: "Desktop Tauri runtime is required to export PDF files to disk.",
+    } satisfies AppErrorPayload;
+  }
+
+  return invoke<string>("export_pdf", { doc, outputPath });
 }

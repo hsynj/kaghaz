@@ -3,6 +3,7 @@ pub mod document_model;
 pub mod docx_parser;
 pub mod docx_writer;
 pub mod error;
+pub mod pdf_export;
 
 use tauri::Manager;
 
@@ -48,6 +49,7 @@ pub fn run() {
             commands::document_cmds::new_document,
             commands::document_cmds::open_docx,
             commands::document_cmds::save_docx,
+            commands::document_cmds::export_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,8 +1,8 @@
 import type { Editor } from "@tiptap/react";
 import {
+  FileDown,
   FilePlus2,
   FolderOpen,
-  Printer,
   Redo2,
   Save,
   SaveAll,
@@ -19,6 +19,7 @@ export interface DocumentHeaderProps {
   onOpen?: () => void;
   onSave?: () => void;
   onSaveAs?: () => void;
+  onExportPdf?: () => void;
   onPrint?: () => void;
 }
 
@@ -29,6 +30,7 @@ export function DocumentHeader({
   onOpen,
   onSave,
   onSaveAs,
+  onExportPdf,
   onPrint,
 }: DocumentHeaderProps) {
   const fileName = useDocumentStore((state) => state.fileName);
@@ -39,6 +41,7 @@ export function DocumentHeader({
 
   const canUndo = editor?.can().undo() ?? false;
   const canRedo = editor?.can().redo() ?? false;
+  const handleExport = onExportPdf ?? onPrint;
 
   const handleNew = (preset: PageSizePreset, dir: TextDirection) => {
     setNewMenuOpen(false);
@@ -143,7 +146,7 @@ export function DocumentHeader({
 
         <div className="h-5 w-px bg-slate-200" />
 
-        {/* Undo / Redo / Print */}
+        {/* Undo / Redo / Export PDF */}
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -167,12 +170,14 @@ export function DocumentHeader({
           </button>
           <button
             type="button"
-            onClick={onPrint ?? (() => window.print())}
-            className="rounded-md p-1.5 text-slate-600 hover:bg-slate-200/70"
-            title="Print / Save as PDF (Ctrl+P)"
-            aria-label="Print / Save as PDF"
+            disabled={isBusy || !handleExport}
+            onClick={handleExport}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200/70 disabled:opacity-40"
+            title="Export PDF (Ctrl+P)"
+            aria-label="Export PDF"
           >
-            <Printer className="h-3.5 w-3.5" />
+            <FileDown className="h-3.5 w-3.5" />
+            <span>Export PDF</span>
           </button>
         </div>
       </div>
