@@ -5,6 +5,7 @@ import { astToTipTap } from "./bridge/astToTipTap";
 import { tipTapToAst } from "./bridge/tipTapToAst";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { RibbonToolbar } from "./components/Ribbon/RibbonToolbar";
+import { SearchBar } from "./components/SearchBar/SearchBar";
 import { StatusBar } from "./components/StatusBar/StatusBar";
 import { DocumentHeader } from "./components/TitleBar/DocumentHeader";
 import { KaghazEditor } from "./editor/KaghazEditor";
@@ -58,6 +59,17 @@ export function App() {
   const [loadProgress, setLoadProgress] = useState<ActiveLoadProgress | null>(
     null,
   );
+  const [searchState, setSearchState] = useState<{
+    isOpen: boolean;
+    showReplace: boolean;
+    seedQuery: string;
+    focusToken: number;
+  }>({
+    isOpen: false,
+    showReplace: false,
+    seedQuery: "",
+    focusToken: 0,
+  });
   const awaitingOpenRef = useRef(false);
   const awaitingRenderRef = useRef(false);
 
@@ -295,6 +307,40 @@ export function App() {
     void performSave(true);
   }, [performSave]);
 
+  const openSearchBar = useCallback(
+    (showReplace: boolean) => {
+      let selectedText = "";
+      if (editor && !editor.isDestroyed) {
+        const { from, to } = editor.state.selection;
+        if (from !== to) {
+          selectedText = editor.state.doc.textBetween(from, to, " ").trim();
+        }
+      }
+      setSearchState((prev) => ({
+        isOpen: true,
+        showReplace: showReplace ? true : prev.isOpen ? prev.showReplace : false,
+        seedQuery: selectedText,
+        focusToken: prev.focusToken + 1,
+      }));
+    },
+    [editor],
+  );
+
+  const handleToggleReplace = useCallback(() => {
+    setSearchState((prev) => ({
+      ...prev,
+      showReplace: !prev.showReplace,
+    }));
+  }, []);
+
+  const handleCloseSearch = useCallback(() => {
+    setSearchState((prev) => ({
+      ...prev,
+      isOpen: false,
+      seedQuery: "",
+    }));
+  }, []);
+
   useEffect(() => {
     document.title = `${isDirty ? "* " : ""}${fileName} — Kaghaz`;
   }, [fileName, isDirty]);
@@ -323,6 +369,14 @@ export function App() {
         event.preventDefault();
         event.stopPropagation();
         void performSave(false);
+      } else if (!shiftKey && code === "KeyF") {
+        event.preventDefault();
+        event.stopPropagation();
+        openSearchBar(false);
+      } else if (!shiftKey && code === "KeyH") {
+        event.preventDefault();
+        event.stopPropagation();
+        openSearchBar(true);
       } else if (!shiftKey && code === "KeyP") {
         event.preventDefault();
         event.stopPropagation();
@@ -348,7 +402,7 @@ export function App() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [handleNewDocument, handleOpenDocument, performSave]);
+  }, [handleNewDocument, handleOpenDocument, openSearchBar, performSave]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-200 text-slate-900">
@@ -363,7 +417,16 @@ export function App() {
 
       <RibbonToolbar editor={editor} />
 
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <SearchBar
+          editor={editor}
+          isOpen={searchState.isOpen}
+          showReplace={searchState.showReplace}
+          seedQuery={searchState.seedQuery}
+          focusToken={searchState.focusToken}
+          onToggleReplace={handleToggleReplace}
+          onClose={handleCloseSearch}
+        />
         <KaghazEditor
           content={sessionContent}
           sessionVersion={sessionVersion}

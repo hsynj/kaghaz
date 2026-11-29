@@ -5,6 +5,11 @@ export const keyboardShortcutsPluginKey = new PluginKey(
   "kaghazKeyboardShortcuts",
 );
 
+export interface KaghazKeyboardShortcutsOptions {
+  onOpenFind?: () => void;
+  onOpenReplace?: () => void;
+}
+
 /**
  * Unified, keyboard-layout-independent (`event.code`-based) formatting and
  * BiDi shortcut extension for Kaghaz.
@@ -13,28 +18,54 @@ export const keyboardShortcutsPluginKey = new PluginKey(
  * ProseMirror `handleKeyDown` plugin so shortcuts work identically on English,
  * Persian (where `event.key` emits 'ذ', 'ه', 'ع', ...), and other OS layouts.
  */
-export const KaghazKeyboardShortcuts = Extension.create({
-  name: "kaghazKeyboardShortcuts",
-  priority: 1000,
+export const KaghazKeyboardShortcuts =
+  Extension.create<KaghazKeyboardShortcutsOptions>({
+    name: "kaghazKeyboardShortcuts",
+    priority: 1000,
 
-  addProseMirrorPlugins() {
-    const editor = this.editor;
+    addOptions() {
+      return {
+        onOpenFind: undefined,
+        onOpenReplace: undefined,
+      };
+    },
 
-    return [
-      new Plugin({
-        key: keyboardShortcutsPluginKey,
-        props: {
-          handleKeyDown(_view, event) {
-            if (event.isComposing || !editor.isEditable) {
-              return false;
-            }
+    addProseMirrorPlugins() {
+      const editor = this.editor;
+      const options = this.options;
 
-            const mod = event.ctrlKey || event.metaKey;
-            if (!mod) {
-              return false;
-            }
+      return [
+        new Plugin({
+          key: keyboardShortcutsPluginKey,
+          props: {
+            handleKeyDown(_view, event) {
+              if (event.isComposing) {
+                return false;
+              }
 
-            const { code, shiftKey, altKey } = event;
+              const mod = event.ctrlKey || event.metaKey;
+              if (!mod) {
+                return false;
+              }
+
+              const { code, shiftKey, altKey } = event;
+
+              // Find & Replace shortcuts work regardless of keyboard layout
+              if (!altKey && !shiftKey && code === "KeyF") {
+                event.preventDefault();
+                options.onOpenFind?.();
+                return true;
+              }
+
+              if (!altKey && !shiftKey && code === "KeyH") {
+                event.preventDefault();
+                options.onOpenReplace?.();
+                return true;
+              }
+
+              if (!editor.isEditable) {
+                return false;
+              }
 
             const runAndConsume = (fn: () => boolean): boolean => {
               event.preventDefault();

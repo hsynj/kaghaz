@@ -21,6 +21,17 @@ import {
 } from "./Pagination";
 import { KaghazHeading, KaghazParagraph } from "./ParagraphLayout";
 import {
+  MAX_RENDERED_DECORATIONS,
+  SearchReplaceExtension,
+  buildSearchDecorations,
+  findSearchMatches,
+  normalizePersianChars,
+  searchReplacePluginKey,
+  type SearchMatch,
+  type SearchReplacePluginState,
+  type SetSearchQueryOptions,
+} from "./SearchReplace";
+import {
   KaghazTable,
   KaghazTableCell,
   KaghazTableHeader,
@@ -83,6 +94,7 @@ export function createKaghazExtensions(
     }),
     KaghazKeyboardShortcuts,
     PersianInput,
+    SearchReplaceExtension,
     PaginationExtension.configure({
       pageSetup: options.pageSetup,
       zoomScale: options.zoomScale,
@@ -108,14 +120,23 @@ export {
   KaghazTableRow,
   KaghazTextStyle,
   KaghazUnderline,
+  MAX_RENDERED_DECORATIONS,
   PaginationExtension,
   paginationPluginKey,
   PersianInput,
   ScriptPositionMark,
+  SearchReplaceExtension,
   SectionBreakNode,
   TabNode,
   TextDirectionExtension,
+  buildSearchDecorations,
+  findSearchMatches,
+  normalizePersianChars,
+  searchReplacePluginKey,
   type PaginationMetrics,
   type PaginationProgressPayload,
   type PaginationStorage,
+  type SearchMatch,
+  type SearchReplacePluginState,
+  type SetSearchQueryOptions,
 };

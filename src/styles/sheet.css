@@ -417,6 +417,22 @@
 }
 
 /* ----------------------------------------------------------------------------
+ * Find & Replace Inline Match Highlights
+ * ---------------------------------------------------------------------------- */
+
+.kaghaz-search-match {
+  background-color: rgba(254, 240, 138, 0.78);
+  border-radius: 2px;
+}
+
+.kaghaz-search-match-active {
+  background-color: rgba(251, 146, 60, 0.85);
+  color: #0f172a;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.55);
+}
+
+/* ----------------------------------------------------------------------------
  * Print Media Rules (@page & Chrome Stripping)
  * ---------------------------------------------------------------------------- */
 
@@ -441,6 +457,12 @@
   .kaghaz-page-break-filler,
   .kaghaz-page-desk-gap {
     display: none !important;
+  }
+
+  .kaghaz-search-match,
+  .kaghaz-search-match-active {
+    background-color: transparent !important;
+    box-shadow: none !important;
   }
 
   .kaghaz-page-break-spacer {
