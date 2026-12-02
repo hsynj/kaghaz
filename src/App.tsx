@@ -2,22 +2,33 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { astToTipTap } from "./bridge/astToTipTap";
 import { tipTapToAst } from "./bridge/tipTapToAst";
+import { ConfirmDialog } from "./components/ConfirmDialog/ConfirmDialog";
 import { LoadingOverlay } from "./components/LoadingOverlay";
+import { RecoveryModal } from "./components/RecoveryModal/RecoveryModal";
 import { RibbonToolbar } from "./components/Ribbon/RibbonToolbar";
 import { SearchBar } from "./components/SearchBar/SearchBar";
 import { StatusBar } from "./components/StatusBar/StatusBar";
-import { DocumentHeader } from "./components/TitleBar/DocumentHeader";
+import {
+  AUTO_SAVE_STORAGE_KEY,
+  DocumentHeader,
+} from "./components/TitleBar/DocumentHeader";
 import { Toast } from "./components/Toast/Toast";
 import { KaghazEditor } from "./editor/KaghazEditor";
 import type { PaginationProgressPayload } from "./editor/extensions";
 import {
+  deleteRecoverySnapshot,
+  destroyCurrentWindow,
   exportPdf,
+  listRecoverySnapshots,
+  loadRecoverySnapshot,
   newDocument,
   normalizeAppError,
   openDocx,
   pickSavePdfPath,
   saveDocx,
+  saveRecoverySnapshot,
   subscribeLoadProgress,
+  subscribeWindowCloseRequested,
 } from "./services/tauriClient";
 import { DEFAULT_FILE_NAME, useDocumentStore } from "./store/documentStore";
 import "./styles/globals.css";
@@ -30,6 +41,7 @@ import type {
   AppErrorPayload,
   DocumentSession,
   LoadProgressStage,
+  RecoveryMeta,
 } from "./types/ipc";
 import {
   ZOOM_CONFIG,
@@ -38,6 +50,13 @@ import {
   type ToastSeverity,
 } from "./types/ui";
 
+export const AUTO_SAVE_DEBOUNCE_MS = 30_000;
+export const RECOVERY_SNAPSHOT_DEBOUNCE_MS = 15_000;
+
+function generateSnapshotId(): string {
+  return `doc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 interface ActiveLoadProgress {
   fileName: string;
   stage: LoadProgressStage;
@@ -45,10 +64,18 @@ interface ActiveLoadProgress {
   detail?: string;
 }
 
+type PendingUnsavedAction =
+  | { kind: "new"; preset: PageSizePreset; defaultDirection: TextDirection }
+  | { kind: "open" }
+  | { kind: "close" };
+
 export function App() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [sessionVersion, setSessionVersion] = useState(0);
+  const [editRevision, setEditRevision] = useState(0);
+  const editRevisionRef = useRef(0);
+
   const [sessionContent, setSessionContent] = useState<JSONContent>(() =>
     astToTipTap(useDocumentStore.getState().document),
   );
@@ -72,13 +99,53 @@ export function App() {
     seedQuery: "",
     focusToken: 0,
   });
+
+  const [saveStatusText, setSaveStatusText] = useState<string | null>(null);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => {
+    return localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === "true";
+  });
+  const [pendingAction, setPendingAction] =
+    useState<PendingUnsavedAction | null>(null);
+  const [recoverySnapshots, setRecoverySnapshots] = useState<RecoveryMeta[]>(
+    [],
+  );
+  const [recoveryContextMessage, setRecoveryContextMessage] = useState<
+    string | null
+  >(null);
+  const [busySnapshotId, setBusySnapshotId] = useState<string | null>(null);
+
   const awaitingOpenRef = useRef(false);
   const awaitingRenderRef = useRef(false);
+  const sessionIdRef = useRef<string>(generateSnapshotId());
+  const autoSavingRef = useRef(false);
 
   const fileName = useDocumentStore((state) => state.fileName);
+  const currentPath = useDocumentStore((state) => state.currentPath);
   const isDirty = useDocumentStore((state) => state.isDirty);
+  const docStore = useDocumentStore((state) => state.document);
   const setDocumentSession = useDocumentStore(
     (state) => state.setDocumentSession,
+  );
+  const setDirty = useDocumentStore((state) => state.setDirty);
+
+  const bumpEditRevision = useCallback(() => {
+    editRevisionRef.current += 1;
+    setEditRevision(editRevisionRef.current);
+    setSaveStatusText(null);
+  }, []);
+
+  // Track store-level AST edits (e.g., Ribbon page setup / margins / metadata)
+  useEffect(() => {
+    if (useDocumentStore.getState().isDirty) {
+      bumpEditRevision();
+    }
+  }, [docStore, bumpEditRevision]);
+
+  const handleEditorContentChange = useCallback(
+    (_json: JSONContent) => {
+      bumpEditRevision();
+    },
+    [bumpEditRevision],
   );
 
   const dismissToast = useCallback((id: string) => {
@@ -90,10 +157,15 @@ export function App() {
       severity: ToastSeverity,
       title: string,
       message: string,
-      options?: { details?: string; errorCode?: AppErrorPayload["code"]; durationMs?: number },
+      options?: {
+        details?: string;
+        errorCode?: AppErrorPayload["code"];
+        durationMs?: number;
+      },
     ) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const durationMs = options?.durationMs ?? (severity === "error" ? 6000 : 3000);
+      const durationMs =
+        options?.durationMs ?? (severity === "error" ? 6000 : 3000);
       setToasts((prev) => [
         ...prev,
         {
@@ -125,15 +197,6 @@ export function App() {
     [pushToast],
   );
 
-  const applySession = useCallback(
-    (session: DocumentSession) => {
-      setDocumentSession(session);
-      setSessionContent(astToTipTap(session.document));
-      setSessionVersion((v) => v + 1);
-    },
-    [setDocumentSession],
-  );
-
   const getCurrentAstDocument = useCallback((): KaghazDocument => {
     const baseDoc = useDocumentStore.getState().document;
     if (!editor) {
@@ -142,12 +205,122 @@ export function App() {
     return tipTapToAst(editor.getJSON(), baseDoc);
   }, [editor]);
 
-  const handleNewDocument = useCallback(
+  const applySession = useCallback(
+    (session: DocumentSession, newSessionId?: string) => {
+      const nextTipTap = astToTipTap(session.document);
+      setDocumentSession(session);
+      setSessionContent(nextTipTap);
+      setSessionVersion((v) => v + 1);
+      sessionIdRef.current = newSessionId ?? generateSnapshotId();
+      setSaveStatusText(null);
+    },
+    [setDocumentSession],
+  );
+
+  // Check crash-recovery snapshots on startup
+  useEffect(() => {
+    let cancelled = false;
+    listRecoverySnapshots()
+      .then((snaps) => {
+        if (!cancelled && snaps.length > 0) {
+          setRecoveryContextMessage(null);
+          setRecoverySnapshots(snaps);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Crash Recovery Background Snapshot (15s debounce, always-on for saved and Untitled docs)
+  useEffect(() => {
+    if (!isDirty) return;
+
+    const timer = window.setTimeout(() => {
+      const state = useDocumentStore.getState();
+      if (!state.isDirty) return;
+      const currentDoc = getCurrentAstDocument();
+      saveRecoverySnapshot(
+        sessionIdRef.current,
+        state.currentPath,
+        state.fileName,
+        currentDoc,
+      ).catch(() => {});
+    }, RECOVERY_SNAPSHOT_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isDirty, editRevision, currentPath, fileName, getCurrentAstDocument]);
+
+  // Auto-Save (30s debounce, non-blocking, only when enabled + has filePath + isDirty)
+  useEffect(() => {
+    if (!autoSaveEnabled || !isDirty || !currentPath) return;
+
+    const revisionAtStart = editRevisionRef.current;
+    const pathAtStart = currentPath;
+    const fileNameAtStart = useDocumentStore.getState().fileName;
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (autoSavingRef.current) return;
+        const currentState = useDocumentStore.getState();
+        if (!currentState.isDirty || currentState.currentPath !== pathAtStart) {
+          return;
+        }
+
+        autoSavingRef.current = true;
+        try {
+          const doc = getCurrentAstDocument();
+          const response = await saveDocx(
+            {
+              filePath: pathAtStart,
+              document: doc,
+            },
+            fileNameAtStart,
+          );
+
+          if (response.saved) {
+            await deleteRecoverySnapshot(sessionIdRef.current).catch(() => {});
+
+            if (
+              editRevisionRef.current === revisionAtStart &&
+              useDocumentStore.getState().currentPath === pathAtStart
+            ) {
+              setDocumentSession({
+                filePath: response.filePath ?? pathAtStart,
+                fileName: response.fileName ?? fileNameAtStart,
+                document: doc,
+              });
+              setSaveStatusText("Auto-saved");
+            }
+          }
+        } catch {
+          // Keep dirty state intact on background auto-save failure; crash recovery still protects edits.
+        } finally {
+          autoSavingRef.current = false;
+        }
+      })();
+    }, AUTO_SAVE_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    autoSaveEnabled,
+    isDirty,
+    currentPath,
+    editRevision,
+    getCurrentAstDocument,
+    setDocumentSession,
+  ]);
+
+  const executeNewDocument = useCallback(
     async (
       preset: PageSizePreset = "a4",
       defaultDirection: TextDirection = "auto",
     ) => {
-      if (isBusy) return;
       setIsBusy(true);
       try {
         const session = await newDocument(preset, defaultDirection);
@@ -158,11 +331,10 @@ export function App() {
         setIsBusy(false);
       }
     },
-    [applySession, isBusy, pushErrorToast],
+    [applySession, pushErrorToast],
   );
 
-  const handleOpenDocument = useCallback(async () => {
-    if (isBusy) return;
+  const executeOpenDocument = useCallback(async () => {
     setIsBusy(true);
     try {
       const session = await openDocx(undefined, {
@@ -192,7 +364,7 @@ export function App() {
         detail: "Preparing pages in editor...",
       });
 
-      // Yield a paint frame so the "Rendering Pages" progress bar paints beforeTipTap mounts
+      // Yield a paint frame so the "Rendering Pages" progress bar paints before TipTap mounts
       await new Promise<void>((resolve) => {
         if (typeof requestAnimationFrame === "function") {
           requestAnimationFrame(() => resolve());
@@ -204,6 +376,21 @@ export function App() {
       awaitingRenderRef.current = true;
       applySession(session);
       pushToast("info", "Document opened", session.fileName);
+
+      if (session.filePath) {
+        const snaps = await listRecoverySnapshots().catch(() => []);
+        const matching = snaps.filter(
+          (m) =>
+            m.originalPath === session.filePath &&
+            (m.originalModifiedAt == null || m.updatedAt > m.originalModifiedAt),
+        );
+        if (matching.length > 0) {
+          setRecoveryContextMessage(
+            `A newer unsaved recovery snapshot was found for "${session.fileName}". Would you like to restore your unsaved changes?`,
+          );
+          setRecoverySnapshots(matching);
+        }
+      }
     } catch (error) {
       awaitingOpenRef.current = false;
       awaitingRenderRef.current = false;
@@ -212,7 +399,7 @@ export function App() {
     } finally {
       setIsBusy(false);
     }
-  }, [applySession, isBusy, pushErrorToast, pushToast]);
+  }, [applySession, pushErrorToast, pushToast]);
 
   const handlePaginationProgress = useCallback(
     (progress: PaginationProgressPayload) => {
@@ -269,8 +456,8 @@ export function App() {
   }, []);
 
   const performSave = useCallback(
-    async (forceSaveAs: boolean) => {
-      if (isBusy) return;
+    async (forceSaveAs: boolean): Promise<boolean> => {
+      if (isBusy) return false;
       setIsBusy(true);
       try {
         const state = useDocumentStore.getState();
@@ -284,24 +471,97 @@ export function App() {
           state.fileName,
         );
 
-        if (response.saved && response.filePath && response.fileName) {
-          setDocumentSession({
-            filePath: response.filePath,
-            fileName: response.fileName,
-            document: nextAst,
-          });
-          pushToast("success", `Saved: ${response.fileName}`, "", {
-            durationMs: 3000,
-          });
+        if (!response.saved || !response.filePath || !response.fileName) {
+          return false;
         }
+
+        setDocumentSession({
+          filePath: response.filePath,
+          fileName: response.fileName,
+          document: nextAst,
+        });
+        setSaveStatusText(null);
+
+        await deleteRecoverySnapshot(sessionIdRef.current).catch(() => {});
+        const allSnaps = await listRecoverySnapshots().catch(() => []);
+        for (const snap of allSnaps) {
+          if (snap.originalPath === response.filePath) {
+            await deleteRecoverySnapshot(snap.id).catch(() => {});
+          }
+        }
+
+        pushToast("success", `Saved: ${response.fileName}`, "", {
+          durationMs: 3000,
+        });
+        return true;
       } catch (error) {
         pushErrorToast("Failed to save .docx file", error);
+        return false;
       } finally {
         setIsBusy(false);
       }
     },
     [getCurrentAstDocument, isBusy, pushErrorToast, pushToast, setDocumentSession],
   );
+
+  const runUnsavedAction = useCallback(
+    async (action: PendingUnsavedAction) => {
+      if (action.kind === "new") {
+        await executeNewDocument(action.preset, action.defaultDirection);
+      } else if (action.kind === "open") {
+        await executeOpenDocument();
+      } else {
+        await destroyCurrentWindow();
+      }
+    },
+    [executeNewDocument, executeOpenDocument],
+  );
+
+  const handleConfirmSave = useCallback(async () => {
+    const action = pendingAction;
+    if (!action) return;
+    const saved = await performSave(false);
+    setPendingAction(null);
+    if (saved) {
+      await runUnsavedAction(action);
+    }
+  }, [pendingAction, performSave, runUnsavedAction]);
+
+  const handleConfirmDontSave = useCallback(async () => {
+    const action = pendingAction;
+    setPendingAction(null);
+    if (!action) return;
+    await deleteRecoverySnapshot(sessionIdRef.current).catch(() => {});
+    await runUnsavedAction(action);
+  }, [pendingAction, runUnsavedAction]);
+
+  const handleConfirmCancel = useCallback(() => {
+    setPendingAction(null);
+  }, []);
+
+  const handleNewDocument = useCallback(
+    (
+      preset: PageSizePreset = "a4",
+      defaultDirection: TextDirection = "auto",
+    ) => {
+      if (isBusy) return;
+      if (useDocumentStore.getState().isDirty) {
+        setPendingAction({ kind: "new", preset, defaultDirection });
+        return;
+      }
+      void executeNewDocument(preset, defaultDirection);
+    },
+    [executeNewDocument, isBusy],
+  );
+
+  const handleOpenDocument = useCallback(() => {
+    if (isBusy) return;
+    if (useDocumentStore.getState().isDirty) {
+      setPendingAction({ kind: "open" });
+      return;
+    }
+    void executeOpenDocument();
+  }, [executeOpenDocument, isBusy]);
 
   const handleSaveDocument = useCallback(() => {
     void performSave(false);
@@ -310,6 +570,97 @@ export function App() {
   const handleSaveAsDocument = useCallback(() => {
     void performSave(true);
   }, [performSave]);
+
+  // Intercept native window close when there are unsaved changes
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+
+    void subscribeWindowCloseRequested((event) => {
+      if (useDocumentStore.getState().isDirty) {
+        event.preventDefault();
+        setPendingAction({ kind: "close" });
+      }
+    })
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // Browser preview fallback for beforeunload
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (useDocumentStore.getState().isDirty) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, []);
+
+  const handleRestoreSnapshot = useCallback(
+    async (id: string) => {
+      setBusySnapshotId(id);
+      try {
+        const snap = await loadRecoverySnapshot(id);
+        applySession(
+          {
+            filePath: snap.originalPath ?? null,
+            fileName: snap.title || DEFAULT_FILE_NAME,
+            document: snap.document,
+          },
+          snap.id,
+        );
+        setDirty(true);
+        setRecoverySnapshots([]);
+        setRecoveryContextMessage(null);
+        pushToast(
+          "info",
+          "Document recovered",
+          snap.title || DEFAULT_FILE_NAME,
+        );
+      } catch (error) {
+        pushErrorToast("Failed to restore recovery snapshot", error);
+      } finally {
+        setBusySnapshotId(null);
+      }
+    },
+    [applySession, pushErrorToast, pushToast, setDirty],
+  );
+
+  const handleDiscardSnapshot = useCallback(
+    async (id: string) => {
+      setBusySnapshotId(id);
+      try {
+        await deleteRecoverySnapshot(id);
+        setRecoverySnapshots((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          if (next.length === 0) {
+            setRecoveryContextMessage(null);
+          }
+          return next;
+        });
+      } catch (error) {
+        pushErrorToast("Failed to discard recovery snapshot", error);
+      } finally {
+        setBusySnapshotId(null);
+      }
+    },
+    [pushErrorToast],
+  );
 
   const openSearchBar = useCallback(
     (showReplace: boolean) => {
@@ -322,7 +673,11 @@ export function App() {
       }
       setSearchState((prev) => ({
         isOpen: true,
-        showReplace: showReplace ? true : prev.isOpen ? prev.showReplace : false,
+        showReplace: showReplace
+          ? true
+          : prev.isOpen
+            ? prev.showReplace
+            : false,
         seedQuery: selectedText,
         focusToken: prev.focusToken + 1,
       }));
@@ -349,7 +704,9 @@ export function App() {
     if (isBusy) return;
     setIsBusy(true);
     try {
-      const outputPath = await pickSavePdfPath(useDocumentStore.getState().fileName);
+      const outputPath = await pickSavePdfPath(
+        useDocumentStore.getState().fileName,
+      );
       if (!outputPath) {
         return;
       }
@@ -385,11 +742,11 @@ export function App() {
       if (!shiftKey && code === "KeyN") {
         event.preventDefault();
         event.stopPropagation();
-        void handleNewDocument("a4", "auto");
+        handleNewDocument("a4", "auto");
       } else if (!shiftKey && code === "KeyO") {
         event.preventDefault();
         event.stopPropagation();
-        void handleOpenDocument();
+        handleOpenDocument();
       } else if (shiftKey && code === "KeyS") {
         event.preventDefault();
         event.stopPropagation();
@@ -431,13 +788,25 @@ export function App() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [handleExportPdf, handleNewDocument, handleOpenDocument, openSearchBar, performSave]);
+  }, [
+    handleExportPdf,
+    handleNewDocument,
+    handleOpenDocument,
+    openSearchBar,
+    performSave,
+  ]);
 
   return (
     <div className="kaghaz-app kaghaz-app-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-200 text-slate-900">
       <DocumentHeader
         editor={editor}
         isBusy={isBusy}
+        autoSaveEnabled={autoSaveEnabled}
+        onToggleAutoSave={(enabled) => {
+          setAutoSaveEnabled(enabled);
+          localStorage.setItem(AUTO_SAVE_STORAGE_KEY, String(enabled));
+        }}
+        saveStatusText={saveStatusText}
         onNew={handleNewDocument}
         onOpen={handleOpenDocument}
         onSave={handleSaveDocument}
@@ -461,12 +830,35 @@ export function App() {
           content={sessionContent}
           sessionVersion={sessionVersion}
           onEditorReady={setEditor}
+          onContentChange={handleEditorContentChange}
           onStatsChange={setStats}
           onPaginationProgress={handlePaginationProgress}
         />
       </main>
 
       <StatusBar stats={stats} />
+
+      <ConfirmDialog
+        isOpen={pendingAction !== null}
+        fileName={fileName}
+        isSaving={isBusy}
+        onSave={() => void handleConfirmSave()}
+        onDontSave={() => void handleConfirmDontSave()}
+        onCancel={handleConfirmCancel}
+      />
+
+      <RecoveryModal
+        isOpen={recoverySnapshots.length > 0}
+        snapshots={recoverySnapshots}
+        contextMessage={recoveryContextMessage}
+        busySnapshotId={busySnapshotId}
+        onRestore={(id) => void handleRestoreSnapshot(id)}
+        onDiscard={(id) => void handleDiscardSnapshot(id)}
+        onClose={() => {
+          setRecoverySnapshots([]);
+          setRecoveryContextMessage(null);
+        }}
+      />
 
       {loadProgress && (
         <LoadingOverlay

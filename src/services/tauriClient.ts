@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow, type CloseRequestedEvent } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { createDefaultDocument, DEFAULT_FILE_NAME } from "../store/documentStore";
@@ -9,6 +10,8 @@ import {
   type AppErrorPayload,
   type DocumentSession,
   type LoadProgressPayload,
+  type RecoveryMeta,
+  type RecoverySnapshot,
   type SaveDocumentRequest,
   type SaveDocumentResponse,
 } from "../types/ipc";
@@ -264,4 +267,61 @@ export async function exportPdf(doc: KaghazDocument, outputPath: string): Promis
   }
 
   return invoke<string>("export_pdf", { doc, outputPath });
+}
+
+export async function saveRecoverySnapshot(
+  id: string,
+  originalPath: string | null,
+  title: string,
+  doc: KaghazDocument,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return Promise.resolve();
+  }
+  return invoke<void>("save_recovery_snapshot", {
+    id,
+    originalPath: originalPath ?? null,
+    title,
+    doc,
+  });
+}
+
+export async function listRecoverySnapshots(): Promise<RecoveryMeta[]> {
+  if (!isTauriRuntime()) {
+    return Promise.resolve([]);
+  }
+  return invoke<RecoveryMeta[]>("list_recovery_snapshots");
+}
+
+export async function loadRecoverySnapshot(id: string): Promise<RecoverySnapshot> {
+  if (!isTauriRuntime()) {
+    throw {
+      code: "INTERNAL_ERROR",
+      message: "Desktop Tauri runtime is required to load recovery snapshots.",
+    } satisfies AppErrorPayload;
+  }
+  return invoke<RecoverySnapshot>("load_recovery_snapshot", { id });
+}
+
+export async function deleteRecoverySnapshot(id: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    return Promise.resolve();
+  }
+  return invoke<void>("delete_recovery_snapshot", { id });
+}
+
+export async function subscribeWindowCloseRequested(
+  handler: (event: CloseRequestedEvent) => void | Promise<void>,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return getCurrentWindow().onCloseRequested(handler);
+}
+
+export async function destroyCurrentWindow(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await getCurrentWindow().destroy();
 }

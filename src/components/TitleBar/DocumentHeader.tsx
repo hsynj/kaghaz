@@ -12,9 +12,14 @@ import { useState } from "react";
 import { useDocumentStore } from "../../store/documentStore";
 import type { PageSizePreset, TextDirection } from "../../types/ast";
 
+export const AUTO_SAVE_STORAGE_KEY = "kaghaz:auto-save-enabled";
+
 export interface DocumentHeaderProps {
   editor: Editor | null;
   isBusy?: boolean;
+  autoSaveEnabled?: boolean;
+  onToggleAutoSave?: (enabled: boolean) => void;
+  saveStatusText?: string | null;
   onNew?: (preset?: PageSizePreset, defaultDirection?: TextDirection) => void;
   onOpen?: () => void;
   onSave?: () => void;
@@ -26,6 +31,9 @@ export interface DocumentHeaderProps {
 export function DocumentHeader({
   editor,
   isBusy = false,
+  autoSaveEnabled,
+  onToggleAutoSave,
+  saveStatusText,
   onNew,
   onOpen,
   onSave,
@@ -39,6 +47,23 @@ export function DocumentHeader({
 
   const [newMenuOpen, setNewMenuOpen] = useState(false);
 
+  // Uncontrolled fallback for auto-save toggle if not controlled
+  const [internalAutoSave, setInternalAutoSave] = useState(() => {
+    return localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === "true";
+  });
+
+  const resolvedAutoSave = autoSaveEnabled ?? internalAutoSave;
+
+  const handleToggle = () => {
+    const next = !resolvedAutoSave;
+    if (onToggleAutoSave) {
+      onToggleAutoSave(next);
+    } else {
+      setInternalAutoSave(next);
+      localStorage.setItem(AUTO_SAVE_STORAGE_KEY, String(next));
+    }
+  };
+
   const canUndo = editor?.can().undo() ?? false;
   const canRedo = editor?.can().redo() ?? false;
   const handleExport = onExportPdf ?? onPrint;
@@ -47,6 +72,11 @@ export function DocumentHeader({
     setNewMenuOpen(false);
     onNew?.(preset, dir);
   };
+
+  const autoSaveTooltip =
+    !currentPath && resolvedAutoSave
+      ? "Auto-Save is on (save file once to activate)"
+      : "Automatically save changes every 30s";
 
   return (
     <header
@@ -182,9 +212,9 @@ export function DocumentHeader({
         </div>
       </div>
 
-      {/* Document Filename & Dirty Indicator */}
+      {/* Document Filename & Dirty Indicator / Save Status */}
       <div
-        className="flex items-center gap-2 rounded-md border border-slate-200/80 bg-white px-3 py-1 shadow-2xs"
+        className="flex items-center gap-2 rounded-md border border-slate-200/80 bg-white px-3 py-1 shadow-2xs justify-self-center"
         title={currentPath ?? "Unsaved document"}
       >
         <span
@@ -202,6 +232,41 @@ export function DocumentHeader({
             Unsaved
           </span>
         )}
+        {!isDirty && saveStatusText && (
+          <span
+            className="text-[11px] font-medium text-emerald-600"
+            data-testid="save-status-text"
+          >
+            {saveStatusText}
+          </span>
+        )}
+      </div>
+
+      {/* Right Side: Auto-Save Toggle */}
+      <div className="flex items-center justify-end gap-2">
+        <div
+          className="flex items-center gap-1.5 text-xs text-slate-600"
+          title={autoSaveTooltip}
+        >
+          <span className="font-medium">Auto-Save</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={resolvedAutoSave}
+            aria-label="Auto-Save"
+            data-testid="autosave-toggle"
+            onClick={handleToggle}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:ring-2 focus:ring-blue-500 focus:outline-hidden ${
+              resolvedAutoSave ? "bg-blue-600" : "bg-slate-300"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
+                resolvedAutoSave ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
       </div>
     </header>
   );

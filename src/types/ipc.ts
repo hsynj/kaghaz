@@ -5,6 +5,22 @@
 
 import type { KaghazDocument } from "./ast";
 
+export interface RecoveryMeta {
+  id: string;
+  originalPath: string | null;
+  title: string;
+  updatedAt: number;
+  originalModifiedAt?: number | null;
+}
+
+export interface RecoverySnapshot {
+  id: string;
+  originalPath: string | null;
+  title: string;
+  updatedAt: number;
+  document: KaghazDocument;
+}
+
 export interface DocumentSession {
   /** Absolute filesystem path, or null for unsaved "Untitled" documents */
   filePath: string | null;

@@ -17,6 +17,12 @@ vi.mock("../../services/tauriClient", () => ({
   saveDocx: vi.fn(),
   pickSavePdfPath: vi.fn(),
   exportPdf: vi.fn(),
+  listRecoverySnapshots: vi.fn().mockResolvedValue([]),
+  saveRecoverySnapshot: vi.fn().mockResolvedValue(undefined),
+  deleteRecoverySnapshot: vi.fn().mockResolvedValue(undefined),
+  loadRecoverySnapshot: vi.fn(),
+  subscribeWindowCloseRequested: vi.fn().mockResolvedValue(() => {}),
+  destroyCurrentWindow: vi.fn().mockResolvedValue(undefined),
   subscribeLoadProgress: vi.fn().mockResolvedValue(() => {}),
   normalizeAppError: vi.fn((err: unknown) => ({
     code: "INTERNAL",

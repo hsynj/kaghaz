@@ -50,6 +50,10 @@ pub fn run() {
             commands::document_cmds::open_docx,
             commands::document_cmds::save_docx,
             commands::document_cmds::export_pdf,
+            commands::recovery_cmds::save_recovery_snapshot,
+            commands::recovery_cmds::list_recovery_snapshots,
+            commands::recovery_cmds::load_recovery_snapshot,
+            commands::recovery_cmds::delete_recovery_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
