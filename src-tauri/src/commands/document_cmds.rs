@@ -16,6 +16,12 @@ use super::state::SessionState;
 
 const DEFAULT_UNTITLED_NAME: &str = "Untitled.docx";
 
+/// Atomically takes and clears any pending `.docx` path captured from CLI / OS file association at startup.
+#[tauri::command]
+pub fn take_pending_open_path(state: tauri::State<'_, SessionState>) -> Option<String> {
+    state.take_pending_open_path()
+}
+
 /// Creates a new blank document session with optional paper preset and direction.
 #[tauri::command]
 pub async fn new_document(

@@ -53,6 +53,18 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/**
+ * Retrieves and atomically clears any pending `.docx` path passed via OS file association or CLI args.
+ * Returns `null` outside the Tauri desktop runtime or when no startup file is pending.
+ */
+export async function takePendingOpenPath(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const pending = await invoke<string | null>("take_pending_open_path");
+  return typeof pending === "string" && pending.trim().length > 0 ? pending : null;
+}
+
 /** Converts an arbitrary Tauri IPC rejection or JS exception into a structured `AppErrorPayload`. */
 export function normalizeAppError(error: unknown): AppErrorPayload {
   if (isRecord(error) && isAppErrorCode(error.code) && typeof error.message === "string") {

@@ -18,6 +18,7 @@ struct SessionInner {
 pub struct SessionState {
     inner: Arc<Mutex<SessionInner>>,
     pub media_store: Arc<Mutex<MediaStoreMap>>,
+    pub pending_open_path: Arc<Mutex<Option<String>>>,
 }
 
 impl SessionState {
@@ -76,5 +77,23 @@ impl SessionState {
             Err(poisoned) => poisoned.into_inner(),
         };
         guard.get(media_id).cloned()
+    }
+
+    /// Stores or clears a pending `.docx` path captured from CLI / OS file association at startup.
+    pub fn set_pending_open_path(&self, path: Option<String>) {
+        let mut guard = match self.pending_open_path.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *guard = path;
+    }
+
+    /// Atomically takes and clears any pending `.docx` path captured at startup.
+    pub fn take_pending_open_path(&self) -> Option<String> {
+        let mut guard = match self.pending_open_path.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.take()
     }
 }

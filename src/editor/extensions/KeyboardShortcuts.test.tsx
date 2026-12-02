@@ -15,6 +15,7 @@ vi.mock("../../services/tauriClient", () => ({
   newDocument: vi.fn(),
   openDocx: vi.fn(),
   saveDocx: vi.fn(),
+  takePendingOpenPath: vi.fn().mockResolvedValue(null),
   pickSavePdfPath: vi.fn(),
   exportPdf: vi.fn(),
   listRecoverySnapshots: vi.fn().mockResolvedValue([]),

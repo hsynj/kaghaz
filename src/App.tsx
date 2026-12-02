@@ -29,6 +29,7 @@ import {
   saveRecoverySnapshot,
   subscribeLoadProgress,
   subscribeWindowCloseRequested,
+  takePendingOpenPath,
 } from "./services/tauriClient";
 import { DEFAULT_FILE_NAME, useDocumentStore } from "./store/documentStore";
 import "./styles/globals.css";
@@ -217,21 +218,98 @@ export function App() {
     [setDocumentSession],
   );
 
-  // Check crash-recovery snapshots on startup
-  useEffect(() => {
-    let cancelled = false;
-    listRecoverySnapshots()
-      .then((snaps) => {
-        if (!cancelled && snaps.length > 0) {
-          setRecoveryContextMessage(null);
-          setRecoverySnapshots(snaps);
+
+
+  const executeOpenDocument = useCallback(async (initialPath?: string) => {
+    setIsBusy(true);
+    try {
+      const session = await openDocx(initialPath, {
+        onFileSelected: (selectedFileName) => {
+          awaitingOpenRef.current = true;
+          awaitingRenderRef.current = false;
+          setLoadProgress({
+            fileName: selectedFileName || DEFAULT_FILE_NAME,
+            stage: "reading_archive",
+            percent: 2,
+            detail: "Opening .docx archive...",
+          });
+        },
+      });
+      awaitingOpenRef.current = false;
+
+      if (!session) {
+        awaitingRenderRef.current = false;
+        setLoadProgress(null);
+        return;
+      }
+
+      setLoadProgress({
+        fileName: session.fileName,
+        stage: "rendering",
+        percent: 88,
+        detail: "Preparing pages in editor...",
+      });
+
+      // Yield a paint frame so the "Rendering Pages" progress bar paints before TipTap mounts
+      await new Promise<void>((resolve) => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => resolve());
+        } else {
+          setTimeout(resolve, 0);
         }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      });
+
+      awaitingRenderRef.current = true;
+      applySession(session);
+      pushToast("info", "Document opened", session.fileName);
+
+      if (session.filePath) {
+        const snaps = await listRecoverySnapshots().catch(() => []);
+        const matching = snaps.filter(
+          (m) =>
+            m.originalPath === session.filePath &&
+            (m.originalModifiedAt == null || m.updatedAt > m.originalModifiedAt),
+        );
+        if (matching.length > 0) {
+          setRecoveryContextMessage(
+            `A newer unsaved recovery snapshot was found for "${session.fileName}". Would you like to restore your unsaved changes?`,
+          );
+          setRecoverySnapshots(matching);
+        }
+      }
+    } catch (error) {
+      awaitingOpenRef.current = false;
+      awaitingRenderRef.current = false;
+      setLoadProgress(null);
+      pushErrorToast("Could not open .docx file", error);
+    } finally {
+      setIsBusy(false);
+    }
+  }, [applySession, pushErrorToast, pushToast]);
+
+  const startupHandledRef = useRef(false);
+
+  // Open pending CLI / OS-associated .docx on startup, or check global crash-recovery snapshots
+  useEffect(() => {
+    if (startupHandledRef.current) {
+      return;
+    }
+    startupHandledRef.current = true;
+
+    void (async () => {
+      const pendingPath = await takePendingOpenPath().catch(() => null);
+      if (pendingPath) {
+        await executeOpenDocument(pendingPath);
+        return;
+      }
+
+      const snaps = await listRecoverySnapshots().catch(() => []);
+      if (snaps.length > 0) {
+        setRecoveryContextMessage(null);
+        setRecoverySnapshots(snaps);
+      }
+    })();
+  }, [executeOpenDocument]);
 
   // Crash Recovery Background Snapshot (15s debounce, always-on for saved and Untitled docs)
   useEffect(() => {
@@ -334,72 +412,7 @@ export function App() {
     [applySession, pushErrorToast],
   );
 
-  const executeOpenDocument = useCallback(async () => {
-    setIsBusy(true);
-    try {
-      const session = await openDocx(undefined, {
-        onFileSelected: (selectedFileName) => {
-          awaitingOpenRef.current = true;
-          awaitingRenderRef.current = false;
-          setLoadProgress({
-            fileName: selectedFileName || DEFAULT_FILE_NAME,
-            stage: "reading_archive",
-            percent: 2,
-            detail: "Opening .docx archive...",
-          });
-        },
-      });
-      awaitingOpenRef.current = false;
 
-      if (!session) {
-        awaitingRenderRef.current = false;
-        setLoadProgress(null);
-        return;
-      }
-
-      setLoadProgress({
-        fileName: session.fileName,
-        stage: "rendering",
-        percent: 88,
-        detail: "Preparing pages in editor...",
-      });
-
-      // Yield a paint frame so the "Rendering Pages" progress bar paints before TipTap mounts
-      await new Promise<void>((resolve) => {
-        if (typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(() => resolve());
-        } else {
-          setTimeout(resolve, 0);
-        }
-      });
-
-      awaitingRenderRef.current = true;
-      applySession(session);
-      pushToast("info", "Document opened", session.fileName);
-
-      if (session.filePath) {
-        const snaps = await listRecoverySnapshots().catch(() => []);
-        const matching = snaps.filter(
-          (m) =>
-            m.originalPath === session.filePath &&
-            (m.originalModifiedAt == null || m.updatedAt > m.originalModifiedAt),
-        );
-        if (matching.length > 0) {
-          setRecoveryContextMessage(
-            `A newer unsaved recovery snapshot was found for "${session.fileName}". Would you like to restore your unsaved changes?`,
-          );
-          setRecoverySnapshots(matching);
-        }
-      }
-    } catch (error) {
-      awaitingOpenRef.current = false;
-      awaitingRenderRef.current = false;
-      setLoadProgress(null);
-      pushErrorToast("Could not open .docx file", error);
-    } finally {
-      setIsBusy(false);
-    }
-  }, [applySession, pushErrorToast, pushToast]);
 
   const handlePaginationProgress = useCallback(
     (progress: PaginationProgressPayload) => {
