@@ -16,6 +16,12 @@ import { Toast } from "./components/Toast/Toast";
 import { KaghazEditor } from "./editor/KaghazEditor";
 import type { PaginationProgressPayload } from "./editor/extensions";
 import {
+  addRecentFile,
+  clearRecentFiles,
+  getRecentFiles,
+  type RecentFileEntry,
+} from "./services/recentFiles";
+import {
   deleteRecoverySnapshot,
   destroyCurrentWindow,
   exportPdf,
@@ -67,7 +73,7 @@ interface ActiveLoadProgress {
 
 type PendingUnsavedAction =
   | { kind: "new"; preset: PageSizePreset; defaultDirection: TextDirection }
-  | { kind: "open" }
+  | { kind: "open"; filePath?: string }
   | { kind: "close" };
 
 export function App() {
@@ -102,6 +108,9 @@ export function App() {
   });
 
   const [saveStatusText, setSaveStatusText] = useState<string | null>(null);
+  const [recentFiles, setRecentFiles] = useState<RecentFileEntry[]>(() =>
+    getRecentFiles(),
+  );
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => {
     return localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === "true";
   });
@@ -261,6 +270,9 @@ export function App() {
 
       awaitingRenderRef.current = true;
       applySession(session);
+      if (session.filePath) {
+        setRecentFiles(addRecentFile(session.filePath, session.fileName));
+      }
       pushToast("info", "Document opened", session.fileName);
 
       if (session.filePath) {
@@ -493,6 +505,7 @@ export function App() {
           fileName: response.fileName,
           document: nextAst,
         });
+        setRecentFiles(addRecentFile(response.filePath, response.fileName));
         setSaveStatusText(null);
 
         await deleteRecoverySnapshot(sessionIdRef.current).catch(() => {});
@@ -522,7 +535,7 @@ export function App() {
       if (action.kind === "new") {
         await executeNewDocument(action.preset, action.defaultDirection);
       } else if (action.kind === "open") {
-        await executeOpenDocument();
+        await executeOpenDocument(action.filePath);
       } else {
         await destroyCurrentWindow();
       }
@@ -575,6 +588,22 @@ export function App() {
     }
     void executeOpenDocument();
   }, [executeOpenDocument, isBusy]);
+
+  const handleOpenRecentFile = useCallback(
+    (filePath: string) => {
+      if (isBusy) return;
+      if (useDocumentStore.getState().isDirty) {
+        setPendingAction({ kind: "open", filePath });
+        return;
+      }
+      void executeOpenDocument(filePath);
+    },
+    [executeOpenDocument, isBusy],
+  );
+
+  const handleClearRecentFiles = useCallback(() => {
+    setRecentFiles(clearRecentFiles());
+  }, []);
 
   const handleSaveDocument = useCallback(() => {
     void performSave(false);
@@ -822,6 +851,9 @@ export function App() {
         saveStatusText={saveStatusText}
         onNew={handleNewDocument}
         onOpen={handleOpenDocument}
+        recentFiles={recentFiles}
+        onOpenRecent={handleOpenRecentFile}
+        onClearRecent={handleClearRecentFiles}
         onSave={handleSaveDocument}
         onSaveAs={handleSaveAsDocument}
         onExportPdf={handleExportPdf}

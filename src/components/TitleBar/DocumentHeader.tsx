@@ -1,14 +1,21 @@
 import type { Editor } from "@tiptap/react";
 import {
+  ChevronDown,
+  Clock,
   FileDown,
   FilePlus2,
   FolderOpen,
   Redo2,
   Save,
   SaveAll,
+  Trash2,
   Undo2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  getParentFolder,
+  type RecentFileEntry,
+} from "../../services/recentFiles";
 import { useDocumentStore } from "../../store/documentStore";
 import type { PageSizePreset, TextDirection } from "../../types/ast";
 
@@ -22,6 +29,9 @@ export interface DocumentHeaderProps {
   saveStatusText?: string | null;
   onNew?: (preset?: PageSizePreset, defaultDirection?: TextDirection) => void;
   onOpen?: () => void;
+  recentFiles?: RecentFileEntry[];
+  onOpenRecent?: (filePath: string) => void;
+  onClearRecent?: () => void;
   onSave?: () => void;
   onSaveAs?: () => void;
   onExportPdf?: () => void;
@@ -36,6 +46,9 @@ export function DocumentHeader({
   saveStatusText,
   onNew,
   onOpen,
+  recentFiles = [],
+  onOpenRecent,
+  onClearRecent,
   onSave,
   onSaveAs,
   onExportPdf,
@@ -46,6 +59,31 @@ export function DocumentHeader({
   const isDirty = useDocumentStore((state) => state.isDirty);
 
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [recentMenuOpen, setRecentMenuOpen] = useState(false);
+  const recentMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!recentMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        recentMenuRef.current &&
+        !recentMenuRef.current.contains(event.target as Node)
+      ) {
+        setRecentMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setRecentMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [recentMenuOpen]);
 
   // Uncontrolled fallback for auto-save toggle if not controlled
   const [internalAutoSave, setInternalAutoSave] = useState(() => {
@@ -85,9 +123,11 @@ export function DocumentHeader({
     >
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-2 pr-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white shadow-xs">
-            ک
-          </div>
+          <img
+            src="/kaghaz-icon.png"
+            alt="Kaghaz"
+            className="h-7 w-7 rounded-md object-contain shadow-xs"
+          />
           <span className="text-sm font-semibold tracking-tight text-slate-800">
             Kaghaz
           </span>
@@ -100,7 +140,10 @@ export function DocumentHeader({
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => setNewMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setRecentMenuOpen(false);
+              setNewMenuOpen((prev) => !prev);
+            }}
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200/70 disabled:opacity-40"
             title="New Document (Ctrl+N)"
           >
@@ -140,16 +183,94 @@ export function DocumentHeader({
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={isBusy || !onOpen}
-            onClick={onOpen}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200/70 disabled:opacity-40"
-            title="Open .docx (Ctrl+O)"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            <span>Open</span>
-          </button>
+          <div className="relative flex items-center" ref={recentMenuRef}>
+            <button
+              type="button"
+              disabled={isBusy || !onOpen}
+              onClick={onOpen}
+              className="inline-flex items-center gap-1.5 rounded-l-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200/70 disabled:opacity-40"
+              title="Open .docx (Ctrl+O)"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span>Open</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBusy || !onOpenRecent}
+              onClick={() => {
+                setNewMenuOpen(false);
+                setRecentMenuOpen((prev) => !prev);
+              }}
+              className="inline-flex items-center rounded-r-md px-1 py-1 text-slate-600 hover:bg-slate-200/70 disabled:opacity-40"
+              title="Recent Files"
+              aria-label="Recent Files"
+              aria-expanded={recentMenuOpen}
+              data-testid="recent-files-toggle"
+            >
+              <ChevronDown className="h-3 w-3" />
+            </button>
+
+            {recentMenuOpen && (
+              <div
+                className="absolute top-full left-0 z-50 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                data-testid="recent-files-menu"
+              >
+                <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                  Recent Files
+                </div>
+                {recentFiles.length === 0 ? (
+                  <div className="px-2.5 py-3 text-center text-xs text-slate-400">
+                    No recent files
+                  </div>
+                ) : (
+                  <>
+                    <div className="max-h-64 overflow-y-auto">
+                      {recentFiles.map((item) => {
+                        const parentDir = getParentFolder(item.path);
+                        return (
+                          <button
+                            key={item.path}
+                            type="button"
+                            onClick={() => {
+                              setRecentMenuOpen(false);
+                              onOpenRecent?.(item.path);
+                            }}
+                            title={item.path}
+                            className="flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-slate-100"
+                          >
+                            <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium text-slate-700">
+                                {item.name}
+                              </div>
+                              {parentDir && (
+                                <div className="truncate text-[10px] text-slate-400">
+                                  {parentDir}
+                                </div>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="my-1 h-px bg-slate-100" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecentMenuOpen(false);
+                        onClearRecent?.();
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-xs text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      data-testid="clear-recent-files"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Clear Recent</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           <button
             type="button"

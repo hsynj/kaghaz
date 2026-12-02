@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Office;WordProcessor;
+Comment=Persian-first Word processor for .docx documents
+Exec=kaghaz %u
+Icon=kaghaz
+Name=Kaghaz
+Terminal=false
+Type=Application
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;
+StartupWMClass=kaghaz
