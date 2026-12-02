@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Internal planning / agent docs
+AGENT_TASKS.md
+ARCHITECTURE.md
+SCHEMA_CONTRACT.md
+
